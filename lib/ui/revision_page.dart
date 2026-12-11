@@ -10,6 +10,8 @@ import 'structured_answer.dart';
 import '../services/answer_feedback.dart';
 import '../data/practice_session.dart';
 import '../data/heading_case.dart';
+import '../data/subject_styles.dart';
+import 'app_palette.dart';
 
 class RevisionPage extends StatefulWidget {
   const RevisionPage({
@@ -143,6 +145,16 @@ class _Session extends State<RevisionPage> {
   @override
   Widget build(BuildContext context) {
     final q = at < queue.length ? queue[at] : null;
+    final book = context.book;
+    final palette = AppPalette(
+      Theme.of(context).brightness == Brightness.dark,
+      colorFriendly: book.colorFriendlyPalette,
+    );
+    final subjectId = q?['subject'] as String?;
+    final accent = subjectId == null
+        ? Theme.of(context).colorScheme.primary
+        : palette.folderAccent(subjectColour(book.records[subjectId]));
+    final accentText = accent.computeLuminance() > .45 ? Colors.black : Colors.white;
     final mode = q?['mode'],
         math =
             mode == 'Statistics' ||
@@ -195,7 +207,11 @@ class _Session extends State<RevisionPage> {
           ),
         ] else ...[
           Text('Question ${at + 1} of ${queue.length} • ${responseFormat(q)}'),
-          LinearProgressIndicator(value: at / queue.length),
+          LinearProgressIndicator(
+            value: at / queue.length,
+            color: accent,
+            backgroundColor: accent.withValues(alpha: .2),
+          ),
           TitleLine(q['prompt']),
           if (math && !revealed && !structured) ...[
             const Text('Solve on paper, or write your steps here.'),
@@ -312,9 +328,61 @@ class _Session extends State<RevisionPage> {
             ),
           ] else ...[
             const TitleLine('Expected Answer'),
-            SelectableText(
-              q['answer'],
-              style: code ? const TextStyle(fontFamily: 'monospace') : null,
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: accent,
+                  width: 1.5,
+                ),
+              ),
+              child: Builder(
+                builder: (context) {
+                  final answerStyle = (code
+                          ? const TextStyle(fontFamily: 'monospace')
+                          : Theme.of(context).textTheme.bodyLarge)
+                      ?.copyWith(
+                        color: accentText,
+                        fontWeight: FontWeight.w600,
+                      );
+                  if (responseFormat(q) != 'Fill in the blanks') {
+                    return SelectableText(q['answer'], style: answerStyle);
+                  }
+                  final answer = q['answer'] as String;
+                  final ranges = (q['_blankAnswerRanges'] as List? ?? const [])
+                      .whereType<List>()
+                      .map((range) => (range[0] as int, range[1] as int))
+                      .where((range) => range.$1 >= 0 && range.$2 <= answer.length)
+                      .toList()
+                    ..sort((a, b) => a.$1.compareTo(b.$1));
+                  final spans = <TextSpan>[];
+                  var cursor = 0;
+                  for (final range in ranges) {
+                    if (range.$1 < cursor) continue;
+                    if (range.$1 > cursor) {
+                      spans.add(TextSpan(text: answer.substring(cursor, range.$1)));
+                    }
+                    spans.add(TextSpan(
+                      text: answer.substring(range.$1, range.$2),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: accentText,
+                        backgroundColor: accentText.withValues(alpha: .22),
+                      ),
+                    ));
+                    cursor = range.$2;
+                  }
+                  if (cursor < answer.length) {
+                    spans.add(TextSpan(text: answer.substring(cursor)));
+                  }
+                  return SelectableText.rich(
+                    TextSpan(style: answerStyle, children: spans),
+                  );
+                },
+              ),
             ),
             if (result.isNotEmpty) Text(result),
             if (!structured && !math && !code) ...[

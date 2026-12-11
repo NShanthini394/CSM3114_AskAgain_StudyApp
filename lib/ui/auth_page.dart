@@ -58,10 +58,10 @@ class _AuthPageState extends State<AuthPage> {
         child: Form(
           key: form,
           child: PageBody([
-            const Icon(
+            Icon(
               Icons.menu_book_rounded,
               size: 64,
-              color: Color(0xff3657d6),
+              color: Theme.of(context).colorScheme.primary,
             ),
             Text(
               register ? 'Create Your Account' : 'Welcome to AskAgain',

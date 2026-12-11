@@ -24,7 +24,7 @@ This guide describes version 1.7.4 of AskAgain and maps the source to the four-p
 | `lib/data/study_rules.dart` | Study intervals, generation allowance, question limits, and numeric answer checks. |
 | `lib/data/study_languages.dart` | Optional output language choices and prompt instructions. |
 | `lib/data/subject_styles.dart` | Persistent subject colour mapping. |
-| `lib/data/appearance.dart` | Theme, font, and text-size preferences. |
+| `lib/data/appearance.dart` | Available font families and text-size preferences. `lib/data/notebook.dart` persists theme and colour-friendly palette choices locally. |
 | `lib/data/guest_import.dart` | Merges local guest records into an account without duplicating them. |
 | `lib/data/heading_case.dart` | App heading capitalisation. |
 

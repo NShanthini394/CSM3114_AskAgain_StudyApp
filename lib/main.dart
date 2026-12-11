@@ -99,8 +99,16 @@ class AskAgain extends StatelessWidget {
       title: 'AskAgain',
       debugShowCheckedModeBanner: false,
       navigatorKey: navigation,
-      theme: appTheme(Brightness.light, fontFamily: book.fontFamily),
-      darkTheme: appTheme(Brightness.dark, fontFamily: book.fontFamily),
+      theme: appTheme(
+        Brightness.light,
+        fontFamily: book.fontFamily,
+        colorFriendly: book.colorFriendlyPalette,
+      ),
+      darkTheme: appTheme(
+        Brightness.dark,
+        fontFamily: book.fontFamily,
+        colorFriendly: book.colorFriendlyPalette,
+      ),
       themeMode: book.theme,
       builder: (context, child) {
         final media = MediaQuery.of(context);

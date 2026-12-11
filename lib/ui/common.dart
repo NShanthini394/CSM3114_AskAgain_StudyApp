@@ -74,12 +74,17 @@ class PageBody extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
-      children: [
-        for (final child in children)
-          Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
-      ],
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
+          children: [
+            for (final child in children)
+              Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
+          ],
+        ),
+      ),
     ),
   );
 }

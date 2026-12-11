@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/notebook.dart';
+import '../services/visual_notes_job.dart';
 import 'common.dart';
 import 'subjects_page.dart';
 import 'progress_page.dart';
 import 'profile_page.dart';
 import 'exams_page.dart';
-import 'upload_page.dart';
-import 'generation_status.dart';
+import 'create_notes_page.dart';
+import 'visual_notes_status.dart';
 import 'exam_editor_page.dart';
 import 'attention_page.dart';
 import 'practice_page.dart';
@@ -22,6 +23,25 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    VisualNotesJob.instance.addListener(_returnHomeForNotesProgress);
+  }
+
+  void _returnHomeForNotesProgress() {
+    if (VisualNotesJob.instance.running && index != 0 && mounted) {
+      setState(() => index = 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    VisualNotesJob.instance.removeListener(_returnHomeForNotesProgress);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final book = context.watch<Notebook>();
@@ -29,7 +49,7 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: Text(['AskAgain', 'Subjects', 'Revision', 'Progress'][index]),
         actions: [
-          const GenerationStatusAction(),
+          const VisualNotesStatusAction(),
           IconButton(
             tooltip: 'Exams',
             onPressed: () => context.open(const ExamsPage()),
@@ -55,12 +75,12 @@ class _HomePageState extends State<HomePage> {
           const TitleLine('Revise by Subject'),
           SubjectFolders(
             subjects: book.rows('subject'),
-            questions: book.questions,
             onOpen: (s) => context.open(PracticePage(subject: s['id'])),
           ),
         ]),
         3 => const ProgressPage(),
         _ => PageBody([
+          const VisualNotesProgressCard(),
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -88,24 +108,71 @@ class _HomePageState extends State<HomePage> {
           ),
           OutlinedButton.icon(
             onPressed: () async {
-              if (book.rows('subject').isEmpty) {
+              final subjects = book.rows('subject');
+              String? subjectId;
+              if (subjects.isEmpty) {
                 final s = await input(context, 'Name your first subject');
                 if (s == null) return;
-                await book.save({'id': newId(), 'kind': 'subject', 'name': s});
-              }
-              if (context.mounted) {
-                context.open(
-                  UploadPage(subject: book.rows('subject').first['id']),
+                subjectId = newId();
+                await book.save({
+                  'id': subjectId,
+                  'kind': 'subject',
+                  'name': s,
+                });
+              } else {
+                subjectId = await showDialog<String>(
+                  context: context,
+                  builder: (dialogContext) {
+                    var selected = subjects.first['id'] as String;
+                    return StatefulBuilder(
+                      builder: (context, setDialogState) => AlertDialog(
+                        title: const Text('Choose a subject'),
+                        content: DropdownButtonFormField<String>(
+                          value: selected,
+                          items: [
+                            for (final subject in subjects)
+                              DropdownMenuItem(
+                                value: subject['id'] as String,
+                                child: Text(
+                                  subject['name']?.toString() ?? 'Subject',
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setDialogState(() => selected = value);
+                            }
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Subject',
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, selected),
+                            child: const Text('Continue'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 );
               }
+              if (context.mounted && subjectId != null) {
+                await context.open(CreateNotesPage(subject: subjectId!));
+              }
             },
-            icon: const Icon(Icons.upload_file),
-            label: const Text('Create questions from notes'),
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('Create Notes'),
           ),
           const TitleLine('Your Subjects'),
           SubjectFolders(
             subjects: book.rows('subject'),
-            questions: book.questions,
             onOpen: (s) => context.open(SubjectPage(id: s['id'])),
           ),
           if (book.rows('subject').isEmpty)

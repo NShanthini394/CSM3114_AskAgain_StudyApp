@@ -1,64 +1,41 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../data/notebook.dart';
-import '../data/study_rules.dart';
-import '../services/generation_job.dart';
-import '../services/generation_input.dart';
-import '../services/generation.dart';
-import '../services/source_notes.dart';
-import 'common.dart';
-import 'auth_page.dart';
-import 'chapter_selector.dart';
-import 'study_language_selector.dart';
 import '../data/study_languages.dart';
+import '../services/source_notes.dart';
+import '../services/visual_summary_generation.dart';
+import 'common.dart';
+import 'study_language_selector.dart';
+import 'visual_notes_page.dart';
 
 enum NotesInput { pdf, text }
 
-class UploadPage extends StatefulWidget {
-  const UploadPage({
+class VisualNotesSourcePage extends StatefulWidget {
+  const VisualNotesSourcePage({
     super.key,
     required this.subject,
     this.chapter,
     this.input,
   });
+
   final String subject;
   final String? chapter;
   final NotesInput? input;
+
   @override
-  State<UploadPage> createState() => _Upload();
+  State<VisualNotesSourcePage> createState() => _VisualNotesSourcePageState();
 }
 
-class _Upload extends State<UploadPage> {
-  final selectedFormats = <String>{'Written answer'};
+class _VisualNotesSourcePageState extends State<VisualNotesSourcePage> {
   late String chapter = widget.chapter ?? '';
-  Future<bool> trialAccess() async {
-    if (!context.book.guest || !context.book.guestTrialUsed) return true;
-    await context.open(const AuthPage(upgrade: true));
-    return mounted && !context.book.guest;
-  }
-
   Notes? notes;
-  late String subject = widget.subject;
-  String mode = 'Theory',
-      scope = '',
-      topic = '',
-      text = '',
-      title = '',
-      message = '';
+  String scope = '';
+  String focus = '';
+  String title = '';
+  String text = '';
   String language = studyLanguages.first;
-  int count = 1;
-  bool starting = false;
-  final difficulties = <String>{'Medium'};
-  static const contentModes = [
-    'Theory',
-    'Calculation',
-    'Statistics',
-    'Programming',
-    'Mixed',
-  ];
+  String error = '';
+  bool opening = false;
+
   Map<int, String> get selected {
     final source = notes;
     if (source == null) return {};
@@ -67,326 +44,149 @@ class _Upload extends State<UploadPage> {
     for (final part in scope.split(',')) {
       final range = part.trim().split('-');
       if (range.length > 2) return {};
-      final a = int.tryParse(range.first.trim()),
-          b = int.tryParse(range.last.trim());
-      if (a == null ||
-          b == null ||
-          a < 1 ||
-          b < a ||
-          b > source.pages.keys.last) {
+      final first = int.tryParse(range.first.trim());
+      final last = int.tryParse(range.last.trim());
+      if (first == null ||
+          last == null ||
+          first < 1 ||
+          last < first ||
+          last > source.pages.keys.last) {
         return {};
       }
-      numbers.addAll(source.pages.keys.where((p) => p >= a && p <= b));
+      numbers.addAll(
+        source.pages.keys.where((page) => page >= first && page <= last),
+      );
     }
     return Map.fromEntries(
-      source.pages.entries.where((p) => numbers.contains(p.key)),
+      source.pages.entries.where((entry) => numbers.contains(entry.key)),
     );
   }
 
-  int get maxCount => selected.isEmpty ? 0 : Notes.limit(selected);
-  void accept(Notes n) {
-    setState(() {
-      notes = n;
-      mode = n.mode;
-      scope = '';
-      count = math.max(1, (maxCount * .65).round());
-      message = '';
-    });
-  }
+  void accept(Notes value) => setState(() {
+    notes = value;
+    scope = '';
+    error = '';
+  });
 
-  Future<void> generate() async {
-    if (starting) return;
-    if (GenerationJob.instance.running) {
-      setState(
-        () => message = 'A question set is already being created. Check its progress from the top of the app.',
-      );
-      return;
-    }
-    if (!await trialAccess() || !mounted) return;
-    if (selected.isEmpty || difficulties.isEmpty || selectedFormats.isEmpty) {
-      setState(
-        () => message = 'Choose valid pages and at least one difficulty.',
-      );
-      return;
-    }
-    if (!context.book.cloud) {
-      setState(
-        () => message = 'Gemini generation requires the Firebase-connected build. You can write questions and revise in the local notebook.',
-      );
-      return;
-    }
-    final pause = Generation.currentPause(context.book);
-    if (pause != null) {
-      setState(() => message = pause.toString());
-      return;
-    }
-    final chosenPages = selected;
-    final estimatedRequests = plannedGenerationCalls(
-      chosenPages,
-      count,
-    );
-    setState(() => starting = true);
+  Future<void> choosePdf() async {
     try {
-      final usage = await context.book.collection
-          .doc('usage-${today().replaceAll('-', '')}')
-          .get();
-      final used = usage.data()?['requests'] as int? ?? 0;
-      if (!mounted) return;
-      if (!withinDailyGenerationAllowance(
-        usedRequests: used,
-        requestedRequests: estimatedRequests,
-        requestedPages: chosenPages.length,
-        requestedQuestions: count,
-      )) {
-        setState(() {
-          starting = false;
-          message =
-              'This set needs about $estimatedRequests AI requests. Your AskAgain generation allowance has ${math.max(0, dailyGenerationRequestAllowance - used)} left today. Select fewer pages or questions, or try tomorrow.';
-        });
-        return;
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          starting = false;
-          message = generationFailureMessage(error);
-        });
-      }
+      final value = await Notes.pdf();
+      if (value != null && mounted) accept(value);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    }
+  }
+
+  void usePastedNotes() {
+    try {
+      accept(
+        Notes.text(title.trim().isEmpty ? 'Pasted notes' : title.trim(), text),
+      );
+    } catch (e) {
+      setState(() => error = e.toString());
+    }
+  }
+
+  Future<void> create() async {
+    if (opening || notes == null) return;
+    if (selected.isEmpty) {
+      setState(() => error = 'Choose a valid page range first.');
       return;
     }
-    final accepted = await confirm(
-      context,
-      'Generate one question set?',
-      'Send the selected notes to Gemini for up to $count questions? Estimated $estimatedRequests AI requests, one per batch. Use material you may share. You can edit or add questions after generation. Each document gets one completed set.',
+    setState(() {
+      opening = true;
+      error = '';
+    });
+    await context.open<void>(
+      VisualNotesCreatePage(
+        subject: widget.subject,
+        chapter: chapter,
+        notes: notes!,
+        pages: selected,
+        focus: focus,
+        language: language,
+      ),
     );
-    if (!mounted) return;
-    if (!accepted) {
-      setState(() => starting = false);
-      return;
-    }
-    final book = context.book;
-    final acceptedJob = GenerationJob.instance.start(
-      book,
-      notes!,
-      chosenPages,
-      count,
-      {
-        'subject': subject,
-        'chapter': chapter,
-        'mode': mode,
-        'language': language,
-        'topic': topic.trim(),
-        'level': book.profile['level'],
-        'difficulties': difficulties.toList(),
-        'responseFormats': selectedFormats.toList(),
-      },
-    );
-    if (acceptedJob && mounted) {
-      Navigator.popUntil(context, (route) => route.isFirst);
-    } else if (mounted) {
-      setState(() {
-        starting = false;
-        message = 'Another question set is already in progress.';
-      });
-    }
+    if (mounted) setState(() => opening = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final b = context.book;
     return Scaffold(
-      appBar: AppBar(title: const Text('Create from Notes')),
+      appBar: AppBar(title: const Text('Create Notes with AI')),
       body: PageBody([
-        DropdownButtonFormField(
-          initialValue: subject,
-          decoration: const InputDecoration(labelText: 'Subject'),
-          items: [
-            for (final s in b.rows('subject'))
-              DropdownMenuItem(
-                value: s['id'] as String,
-                child: Text(s['name']),
-              ),
-          ],
-          onChanged: (v) => setState(() {
-            subject = v!;
-            chapter = '';
-          }),
+        const TitleLine('Generate study notes from your material'),
+        const Text(
+          'Choose a PDF or paste notes. AskAgain will turn the source into editable study points with page references and quotes you can check.',
         ),
-        ChapterSelector(
-          subject: subject,
-          value: chapter,
-          onChanged: (v) => setState(() => chapter = v),
-        ),
-        if (b.guest)
-          Text(
-            'Guest trial: ${b.guestTrialUsed ? 1 : 0} of 1 question set used',
-          ),
-        if (b.cloud)
-          StreamBuilder<DocumentSnapshot<StudyRecord>>(
-            stream: b.collection
-                .doc('usage-${today().replaceAll('-', '')}')
-                .snapshots(),
-            builder: (context, snapshot) {
-              final used = snapshot.data?.data()?['requests'] as int? ?? 0;
-              return Text(
-                'AskAgain generation calls today (this account): $used/$dailyGenerationRequestAllowance. Google’s free quota is shared across the project, so its remaining balance may be lower.',
-              );
-            },
-          ),
-        if (b.guest && b.guestTrialUsed)
-          FilledButton(
-            onPressed: () => context.open(const AuthPage(upgrade: true)),
-            child: const Text('Sign in to create more questions'),
-          ),
         if (widget.input != NotesInput.text)
           OutlinedButton.icon(
-            onPressed: () async {
-              if (!await trialAccess()) return;
-              try {
-                final n = await Notes.pdf();
-                if (n != null && mounted) accept(n);
-              } catch (e) {
-                if (mounted) setState(() => message = e.toString());
-              }
-            },
-            icon: const Icon(Icons.picture_as_pdf),
+            onPressed: opening ? null : choosePdf,
+            icon: const Icon(Icons.picture_as_pdf_outlined),
             label: const Text('Choose PDF'),
           ),
         if (widget.input != NotesInput.pdf)
           ExpansionTile(
             initiallyExpanded: widget.input == NotesInput.text,
-            title: const Text('Paste Notes Instead'),
+            title: const Text('Paste notes'),
             children: [
               TextField(
-                decoration: const InputDecoration(labelText: 'Document Title'),
-                onChanged: (v) => title = v,
+                decoration: const InputDecoration(labelText: 'Document title'),
+                onChanged: (value) => title = value,
               ),
               TextField(
                 maxLines: 5,
                 decoration: const InputDecoration(labelText: 'Notes'),
-                onChanged: (v) => text = v,
+                onChanged: (value) => text = value,
               ),
               TextButton(
-                onPressed: () {
-                  try {
-                    accept(
-                      Notes.text(
-                        title.trim().isEmpty ? 'Pasted notes' : title.trim(),
-                        text,
-                      ),
-                    );
-                  } catch (e) {
-                    setState(() => message = e.toString());
-                  }
-                },
+                onPressed: opening ? null : usePastedNotes,
                 child: const Text('Use these notes'),
               ),
             ],
           ),
         if (notes != null) ...[
-          TitleLine(notes!.name),
-          Text('${notes!.pages.length} readable study pages'),
-          DropdownButtonFormField(
-            initialValue: mode,
-            key: ValueKey(notes),
-            decoration: const InputDecoration(labelText: 'Content Mode'),
-            items: [
-              for (final m in contentModes)
-                DropdownMenuItem(value: m, child: Text(m)),
-            ],
-            onChanged: (v) => setState(() => mode = v!),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(notes!.name),
+              subtitle: Text('${notes!.pages.length} readable pages'),
+            ),
           ),
           TextField(
-            key: ValueKey(notes!.fingerprint),
             decoration: const InputDecoration(
               labelText: 'Pages (optional)',
               hintText: 'e.g. 2-6, 9',
             ),
-            onChanged: (v) => setState(() {
-              scope = v;
-              count = maxCount == 0
-                  ? 0
-                  : math.min(count == 0 ? 1 : count, maxCount);
-            }),
+            onChanged: (value) => setState(() => scope = value),
           ),
           TextField(
             decoration: const InputDecoration(
-              labelText: 'Focus Topic (Optional)',
+              labelText: 'Topic focus (optional)',
+              hintText: 'Leave blank for a whole-document overview',
             ),
-            onChanged: (v) => topic = v,
+            onChanged: (value) => focus = value,
           ),
-          if (maxCount > 0) ...[
-            Text(
-              'Up to $count questions • recommended ${math.max(1, (maxCount * .65).round())} • maximum $maxCount',
-            ),
-            if (maxCount > 1)
-              Slider(
-                min: 1,
-                max: maxCount.toDouble(),
-                divisions: maxCount - 1,
-                value: count.clamp(1, maxCount).toDouble(),
-                label: '$count',
-                onChanged: (v) => setState(() => count = v.round()),
-              ),
-            Text(
-              'Estimated AI requests for this set: ${plannedGenerationCalls(selected, count)} (one per batch; a temporary server error may use one extra retry). This is not a live Google quota balance. Very dense pages use excerpts from their beginning, middle and end; choose fewer pages for more complete coverage.',
-            ),
-          ] else
-            const Text('Enter a page range containing readable notes.'),
-          const TitleLine('Difficulty'),
-          chips(['Easy', 'Medium', 'Hard'], difficulties),
           StudyLanguageSelector(
             value: language,
-            label: 'Q&A language (optional)',
-            onChanged: (v) => setState(() => language = v),
+            label: 'Notes language',
+            onChanged: (value) => setState(() => language = value),
+          ),
+          Text(
+            '${selected.length} source pages selected • about ${visualSummaryRequestCount(selected)} AI requests',
           ),
           FilledButton.icon(
-            onPressed: starting ? null : generate,
+            onPressed: opening || selected.isEmpty ? null : create,
             icon: const Icon(Icons.auto_awesome),
-            label: const Text('Generate questions'),
+            label: Text(opening ? 'Opening…' : 'Choose visual style'),
           ),
         ],
-        if (message.isNotEmpty)
+        if (error.isNotEmpty)
           Text(
-            message,
+            error,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ]),
     );
   }
-
-  Widget chips(List<String> values, Set<String> selected) => Wrap(
-    spacing: 6,
-    children: [
-      for (final v in values)
-        FilterChip(
-          label: Text(v),
-          selected: selected.contains(v),
-          onSelected: (yes) => setState(() {
-            if (yes) {
-              selected.add(v);
-            } else {
-              selected.remove(v);
-            }
-          }),
-        ),
-    ],
-  );
-}
-
-String generationFailureMessage(Object error) {
-  final raw = error.toString();
-  final lower = raw.toLowerCase();
-  if (lower.contains('firebase_app_check') &&
-      lower.contains('too many attempts')) {
-    return 'Firebase security is temporarily limiting App Check requests. '
-        'Close AskAgain, wait about 5 minutes, then reopen it and try once. '
-        'If this continues, verify that this phone\'s current debug token is '
-        'registered in Firebase App Check.';
-  }
-  if (lower.contains('generation is in progress')) {
-    return 'Another question generation is still running. Wait for it to '
-        'finish before starting a new one.';
-  }
-  return raw.replaceFirst(RegExp(r'^Exception:\s*'), '');
 }

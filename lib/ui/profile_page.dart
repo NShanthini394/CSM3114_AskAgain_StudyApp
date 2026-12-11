@@ -61,6 +61,56 @@ class ProfilePage extends StatelessWidget {
           ],
           onChanged: (v) => b.setTheme(v!),
         ),
+        SwitchListTile(
+          title: const Text('Colour-friendly palette'),
+          subtitle: const Text(
+            'Turn this on if you are colour blind or find some colours hard to distinguish. It uses blue, orange and teal accents; off keeps the standard palette.',
+          ),
+          value: b.colorFriendlyPalette,
+          onChanged: b.setColorFriendlyPalette,
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const TitleLine('Colour Palette Preview'),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _PaletteSwatch(
+                      label: 'Study',
+                      icon: Icons.menu_book_outlined,
+                      fill: Theme.of(context).colorScheme.primaryContainer,
+                      foreground: Theme.of(context)
+                          .colorScheme
+                          .onPrimaryContainer,
+                    ),
+                    _PaletteSwatch(
+                      label: 'Practice',
+                      icon: Icons.edit_note,
+                      fill: Theme.of(context).colorScheme.secondaryContainer,
+                      foreground: Theme.of(context)
+                          .colorScheme
+                          .onSecondaryContainer,
+                    ),
+                    _PaletteSwatch(
+                      label: 'Progress',
+                      icon: Icons.insights_outlined,
+                      fill: Theme.of(context).colorScheme.tertiaryContainer,
+                      foreground: Theme.of(context)
+                          .colorScheme
+                          .onTertiaryContainer,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         DropdownButtonFormField<String>(
           key: ValueKey('font-${b.fontFamily}'),
           initialValue: b.fontFamily,
@@ -212,6 +262,40 @@ class ProfilePage extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _PaletteSwatch extends StatelessWidget {
+  const _PaletteSwatch({
+    required this.label,
+    required this.icon,
+    required this.fill,
+    required this.foreground,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color fill;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+    decoration: BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: foreground),
+        const SizedBox(width: 7),
+        Text(
+          label,
+          style: TextStyle(color: foreground, fontWeight: FontWeight.w600),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<String?> passwordInput(BuildContext context) async {

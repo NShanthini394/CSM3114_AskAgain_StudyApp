@@ -28,7 +28,7 @@ class AboutPage extends StatelessWidget {
       ),
       const TitleLine('Study Features'),
       const Text(
-        'Create Q&A manually or generate draft questions from readable PDF and pasted notes. Read flashcards, practise written answers, fill in the blanks and matching, then review questions again when they are due.',
+        'Create study notes manually or from readable PDFs and pasted notes. Add optional photos to note points, then read each point as a flashcard. Read & Learn and Practice remain available for saved questions.',
       ),
       const TitleLine('Academic Project'),
       const Text(

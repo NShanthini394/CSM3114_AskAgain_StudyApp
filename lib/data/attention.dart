@@ -42,9 +42,19 @@ List<AttentionGroup> attentionGroups(
   }
   final groups = <String, Map<String, ContentRecord>>{};
   for (final question in questions) {
-    if (question['approved'] == false || question['rating'] == 3) continue;
+    if (question['approved'] == false) continue;
     final id = question['id'] as String;
-    final reason = (latest[id]?['mistake'] as String? ?? '').trim();
+    final attempt = latest[id];
+    final rating = attempt?['rating'];
+    if (rating == 3 || (attempt == null && question['rating'] == 3)) continue;
+    final recordedReason = (attempt?['mistake'] as String? ?? '').trim();
+    final reason = recordedReason.isNotEmpty
+        ? recordedReason
+        : rating == 0
+        ? 'Forgot'
+        : rating == 1
+        ? 'Partially remembered'
+        : '';
     if (reason.isNotEmpty) (groups[reason] ??= {})[id] = question;
   }
   final result = [

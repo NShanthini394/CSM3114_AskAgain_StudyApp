@@ -2,37 +2,154 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
 
-ThemeData appTheme(Brightness brightness, {String fontFamily = 'Inter'}) {
+ThemeData appTheme(
+  Brightness brightness, {
+  String fontFamily = 'Inter',
+  bool colorFriendly = false,
+}) {
   final dark = brightness == Brightness.dark;
-  final palette = AppPalette(dark);
+  final palette = AppPalette(dark, colorFriendly: colorFriendly);
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: colorFriendly
+            ? const Color(0xff005b96)
+            : const Color(0xff4f46e5),
+        brightness: brightness,
+      ).copyWith(
+        primary: colorFriendly
+            ? Color(dark ? 0xff9ccfff : 0xff005b96)
+            : Color(dark ? 0xffc0c3ff : 0xff4f46e5),
+        onPrimary: colorFriendly
+            ? Color(dark ? 0xff003353 : 0xffffffff)
+            : Color(dark ? 0xff25266d : 0xffffffff),
+        primaryContainer: colorFriendly
+            ? Color(dark ? 0xff004b73 : 0xffd8e9ff)
+            : Color(dark ? 0xff3d3f8f : 0xffe7e7ff),
+        onPrimaryContainer: colorFriendly
+            ? Color(dark ? 0xffd1e7ff : 0xff001b33)
+            : Color(dark ? 0xffe2e0ff : 0xff1b1b5b),
+        secondary: colorFriendly
+            ? Color(dark ? 0xffffb68d : 0xffa33e00)
+            : Color(dark ? 0xffd8bfff : 0xff6d4cc3),
+        onSecondary: colorFriendly
+            ? Color(dark ? 0xff512000 : 0xffffffff)
+            : Color(dark ? 0xff3e1a74 : 0xffffffff),
+        secondaryContainer: colorFriendly
+            ? Color(dark ? 0xff763400 : 0xffffdcc7)
+            : Color(dark ? 0xff552f8e : 0xffeddcff),
+        onSecondaryContainer: colorFriendly
+            ? Color(dark ? 0xffffdbc5 : 0xff351000)
+            : Color(dark ? 0xfff0deff : 0xff27114f),
+        tertiary: colorFriendly
+            ? Color(dark ? 0xff87ddbf : 0xff007a5e)
+            : Color(dark ? 0xff83d8cc : 0xff006e66),
+        onTertiary: colorFriendly
+            ? Color(dark ? 0xff00382a : 0xffffffff)
+            : Color(dark ? 0xff003833 : 0xffffffff),
+        tertiaryContainer: colorFriendly
+            ? Color(dark ? 0xff00513d : 0xffa7f2d7)
+            : Color(dark ? 0xff00544c : 0xffb2f1e9),
+        onTertiaryContainer: colorFriendly
+            ? Color(dark ? 0xffa3f2d3 : 0xff002117)
+            : Color(dark ? 0xffa0f2e6 : 0xff00201e),
+        error: Color(dark ? 0xffffb4ab : 0xffb3261e),
+        onError: Color(dark ? 0xff690005 : 0xffffffff),
+        errorContainer: Color(dark ? 0xff93000a : 0xfff9dedc),
+        onErrorContainer: Color(dark ? 0xffffdad6 : 0xff410e0b),
+        surface: palette.background,
+        onSurface: palette.text,
+        surfaceDim: palette.background,
+        surfaceBright: palette.card,
+        surfaceContainerLowest: palette.card,
+        surfaceContainerLow: palette.card,
+        surfaceContainer: palette.card,
+        surfaceContainerHigh: palette.card,
+        surfaceContainerHighest: palette.card,
+        outline: palette.border,
+        outlineVariant: palette.border,
+      );
+  final rounded = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+  );
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
     fontFamily: fontFamily,
     scaffoldBackgroundColor: palette.background,
-    colorScheme:
-        ColorScheme.fromSeed(
-          seedColor: const Color(0xff3657d6),
-          brightness: brightness,
-        ).copyWith(
-          surface: Color(dark ? 0xff172235 : 0xffffffff),
-          onSurface: palette.text,
-          tertiary: dark ? const Color(0xffffb3b6) : const Color(0xffc5192d),
-          secondary: dark ? const Color(0xff67dacc) : const Color(0xff00776c),
-        ),
-    inputDecorationTheme: const InputDecorationTheme(
+    colorScheme: scheme,
+    appBarTheme: AppBarTheme(
+      backgroundColor: palette.background,
+      foregroundColor: palette.text,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
       helperMaxLines: 3,
-      border: OutlineInputBorder(),
+      filled: true,
+      fillColor: palette.card,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: scheme.error, width: 1.5),
+      ),
     ),
     cardTheme: CardThemeData(
       color: palette.card,
       surfaceTintColor: Colors.transparent,
-      elevation: 1,
+      elevation: dark ? 0 : 1,
+      shadowColor: const Color(0x160d1830),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: palette.border),
       ),
       margin: const EdgeInsets.symmetric(vertical: 5),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: rounded,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: rounded,
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      shape: rounded,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: palette.card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: palette.background,
+      indicatorColor: scheme.primaryContainer,
+      elevation: 0,
+      height: 72,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
 }

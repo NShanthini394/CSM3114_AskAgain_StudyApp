@@ -6,8 +6,8 @@ import '../data/study_content.dart';
 import 'common.dart';
 import 'learning_page.dart';
 import 'practice_page.dart';
-import 'question_bank_page.dart';
-import 'create_question_page.dart';
+import 'visual_notes_page.dart';
+import 'create_notes_page.dart';
 
 class ChapterPage extends StatelessWidget {
   const ChapterPage({super.key, required this.subject, required this.chapter});
@@ -19,6 +19,13 @@ class ChapterPage extends StatelessWidget {
         ? 'Unassigned Chapter'
         : book.records[chapter]?['name'] ?? 'Chapter';
     final count = scopedQuestions(book.questions, subject, chapter).length;
+    final notesCount =
+        [...book.rows('studyNote'), ...book.rows('visualSummary')]
+            .where(
+              (note) =>
+                  note['subject'] == subject && note['chapter'] == chapter,
+            )
+            .length;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: PageBody([
@@ -41,19 +48,19 @@ class ChapterPage extends StatelessWidget {
           label: const Text('Practice'),
         ),
         Text('$count ${count == 1 ? 'question' : 'questions'} in this chapter'),
+        const TitleLine('Notes'),
+        OutlinedButton.icon(
+          onPressed: () =>
+              context.open(CreateNotesPage(subject: subject, chapter: chapter)),
+          icon: const Icon(Icons.add),
+          label: const Text('Create Notes'),
+        ),
         OutlinedButton.icon(
           onPressed: () => context.open(
-            QuestionBankPage(subject: subject, chapter: chapter),
+            VisualNotesLibraryPage(subject: subject, chapter: chapter),
           ),
-          icon: const Icon(Icons.list_alt),
-          label: const Text('Manage questions'),
-        ),
-        TextButton.icon(
-          onPressed: () => context.open(
-            CreateQuestionPage(subject: subject, chapter: chapter),
-          ),
-          icon: const Icon(Icons.add),
-          label: const Text('Add question'),
+          icon: const Icon(Icons.collections_bookmark_outlined),
+          label: Text('Notes in this chapter ($notesCount)'),
         ),
       ]),
     );

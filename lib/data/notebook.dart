@@ -3,6 +3,7 @@ import 'guest_import.dart';
 import 'appearance.dart';
 import 'subject_styles.dart';
 import 'study_content.dart' show dueQuestions;
+import 'visual_summary.dart';
 import '../services/account_auth.dart';
 
 import 'dart:convert';
@@ -47,6 +48,13 @@ class Notebook extends ChangeNotifier {
       ThemeMode.values.byName(prefs.getString('theme') ?? 'system');
   Future<void> setTheme(ThemeMode m) async {
     await prefs.setString('theme', m.name);
+    notifyListeners();
+  }
+
+  bool get colorFriendlyPalette =>
+      prefs.getBool('colorFriendlyPalette') ?? false;
+  Future<void> setColorFriendlyPalette(bool enabled) async {
+    await prefs.setBool('colorFriendlyPalette', enabled);
     notifyListeners();
   }
 
@@ -346,8 +354,151 @@ class Notebook extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<StudyRecord> get questions =>
-      rows('question').where((q) => q['approved'] == true).toList();
+  List<StudyRecord> get questions {
+    final saved = rows('question').where((q) => q['approved'] == true).toList();
+    final noteQuestions = <StudyRecord>[];
+    final notes = [...rows('studyNote'), ...rows('visualSummary')];
+    for (final note in notes) {
+      final noteId = note['id']?.toString() ?? '';
+      if (noteId.isEmpty) continue;
+      final reviews = note['reviews'] is Map
+          ? Map<String, dynamic>.from(note['reviews'] as Map)
+          : <String, dynamic>{};
+      final nodes = note['nodes'] as List? ?? const [];
+      final points = <VisualSummaryNode>[];
+      for (var index = 0; index < nodes.length; index++) {
+        final value = nodes[index];
+        if (value is! Map) continue;
+        final point = VisualSummaryNode.fromMap(value);
+        if (point.label.trim().isEmpty || point.detail.trim().isEmpty) continue;
+        points.add(
+          VisualSummaryNode(
+            id: point.id.isEmpty ? 'point-$index' : point.id,
+            label: point.label,
+            frontQuestion: point.frontQuestion,
+            detail: point.detail,
+            sourcePage: point.sourcePage,
+            evidence: point.evidence,
+            group: point.group,
+            imagePath: point.imagePath,
+            imageData: point.imageData,
+          ),
+        );
+      }
+      if (note['style'] == 'Compare' && points.isNotEmpty) {
+        final sides = points
+            .map((point) => point.group.trim())
+            .where((side) => side.isNotEmpty)
+            .toSet()
+            .toList();
+        final rows = <String, Map<String, String>>{};
+        for (final point in points) {
+          final row = rows.putIfAbsent(point.label, () => {});
+          final side = point.group.trim().isEmpty ? 'Idea' : point.group.trim();
+          row[side] = row.containsKey(side)
+              ? '${row[side]}; ${point.detail}'
+              : point.detail;
+        }
+        final comparisonRows = [
+          for (final entry in rows.entries)
+            {'feature': entry.key, 'values': entry.value},
+        ];
+        final values = sides.isEmpty ? ['Idea'] : sides;
+        final answer = rows.entries
+            .map(
+              (entry) =>
+                  '${entry.key}\n${values.map((side) => '$side: ${entry.value[side] ?? '—'}').join('\n')}',
+            )
+            .join('\n\n');
+        final id = 'note-question-$noteId-comparison';
+        final review = reviews['comparison'] is Map
+            ? Map<String, dynamic>.from(reviews['comparison'] as Map)
+            : <String, dynamic>{};
+        noteQuestions.add({
+          'id': id,
+          'kind': 'question',
+          'approved': true,
+          '_noteDerived': true,
+          'noteId': noteId,
+          'notePointId': 'comparison',
+          'subject': note['subject'],
+          'chapter': note['chapter'] ?? '',
+          'document': noteId,
+          'sourceName': note['document']?.toString() ?? 'Study notes',
+          'sourceType': note['sourceType']?.toString() ?? 'ai',
+          'prompt': sides.length >= 2
+              ? 'How do ${sides.join(' and ')} compare across these features?'
+              : points.first.frontQuestion.trim().isEmpty
+              ? 'What are the main comparison points?'
+              : points.first.frontQuestion,
+          'studyPrompt': sides.length >= 2
+              ? 'How do ${sides.join(' and ')} compare across these features?'
+              : points.first.frontQuestion.trim().isEmpty
+              ? 'What are the main comparison points?'
+              : points.first.frontQuestion,
+          'answer': answer,
+          'comparisonRows': comparisonRows,
+          'comparisonSides': values,
+          'evidence': points.first.evidence,
+          'page': points.first.sourcePage,
+          'topic': 'Comparison',
+          'mode': 'Short answer',
+          'responseFormat': 'Written answer',
+          'difficulty': 'Manual',
+          'due': review['due']?.toString() ?? today(),
+          'rating': review['rating'] ?? 0,
+          'interval': review['interval'] ?? 0,
+          'recallSuccessDays': review['recallSuccessDays'] ?? const <String>[],
+        });
+        continue;
+      }
+      for (var index = 0; index < points.length; index++) {
+        final point = points[index];
+        final pointId = point.id.isEmpty ? 'point-$index' : point.id;
+        final review = reviews[pointId] is Map
+            ? Map<String, dynamic>.from(reviews[pointId] as Map)
+            : <String, dynamic>{};
+        noteQuestions.add({
+          'id': 'note-question-$noteId-$pointId',
+          'kind': 'question',
+          'approved': true,
+          '_noteDerived': true,
+          'noteId': noteId,
+          'notePointId': pointId,
+          'subject': note['subject'],
+          'chapter': note['chapter'] ?? '',
+          'document': noteId,
+          'sourceName': note['document']?.toString() ?? 'Study notes',
+          'sourceType': note['sourceType']?.toString() ?? 'ai',
+          'prompt': point.frontQuestion.trim().isEmpty
+              ? point.label
+              : point.frontQuestion,
+          'studyPrompt': point.frontQuestion.trim().isEmpty
+              ? point.label
+              : point.frontQuestion,
+          'answer': point.detail,
+          'evidence': point.evidence,
+          'page': point.sourcePage,
+          'imagePath': point.imagePath,
+          'imageData': point.imageData,
+          'topic': point.group,
+          'mode': 'Short answer',
+          'responseFormat': 'Written answer',
+          'difficulty': 'Manual',
+          'due': review['due']?.toString() ?? today(),
+          'rating': review['rating'] ?? 0,
+          'interval': review['interval'] ?? 0,
+          'recallSuccessDays': review['recallSuccessDays'] ?? const <String>[],
+        });
+      }
+    }
+    return [...saved, ...noteQuestions];
+  }
+
+  List<String> noteQuestionIds(String noteId) => questions
+      .where((q) => q['_noteDerived'] == true && q['noteId'] == noteId)
+      .map((q) => q['id'] as String)
+      .toList();
   List<StudyRecord> get due => dueQuestions(questions, today());
   Future<void> rate(
     StudyRecord q,
@@ -358,8 +509,11 @@ class Notebook extends ChangeNotifier {
     String activity = 'practice',
   }) async {
     final ids = List<String>.from(q['_sourceIds'] ?? [q['id']]);
+    final questionById = {
+      for (final question in questions) question['id']: question,
+    };
     final sources = ids
-        .map((id) => records[id])
+        .map((id) => records[id] ?? questionById[id])
         .whereType<StudyRecord>()
         .toList();
     if (sources.isEmpty) {
@@ -367,9 +521,38 @@ class Notebook extends ChangeNotifier {
         'The original question was removed. Start a new session.',
       );
     }
+    final updates = <StudyRecord>[];
+    final noteUpdates = <String, StudyRecord>{};
+    final now = DateTime.now();
+    for (final source in sources) {
+      if (source['_noteDerived'] == true) {
+        final noteId = source['noteId']?.toString() ?? '';
+        final pointId = source['notePointId']?.toString() ?? '';
+        final note = noteUpdates[noteId] ?? records[noteId];
+        if (note == null) continue;
+        final review = scheduledReview(
+          source,
+          rating,
+          now,
+          activity: activity,
+        );
+        final reviews = note['reviews'] is Map
+            ? Map<String, dynamic>.from(note['reviews'] as Map)
+            : <String, dynamic>{};
+        reviews[pointId] = {
+          'rating': review['rating'],
+          'interval': review['interval'],
+          'recallSuccessDays': review['recallSuccessDays'],
+          'due': review['due'],
+        };
+        noteUpdates[noteId] = {...note, 'reviews': reviews};
+      } else {
+        updates.add(scheduledReview(source, rating, now, activity: activity));
+      }
+    }
+    updates.addAll(noteUpdates.values);
     await change([
-      for (final source in sources)
-        scheduledReview(source, rating, DateTime.now(), activity: activity),
+      ...updates,
       {
         'id': newId(),
         'kind': 'attempt',
@@ -379,8 +562,8 @@ class Notebook extends ChangeNotifier {
         'rating': rating,
         'mistake': mistake,
         'response': response,
-        'date': today(),
-        'timestamp': DateTime.now().toUtc().toIso8601String(),
+        'date': today(now),
+        'timestamp': now.toUtc().toIso8601String(),
         'session': session ?? newId(),
         'chapter': q['chapter'] ?? '',
         'prompt': q['_sourceIds'] != null

@@ -3,13 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../data/notebook.dart';
 import 'common.dart';
-import 'note_reviews_page.dart';
-import 'question_bank_page.dart';
 import 'chapter_section.dart';
 import 'learning_page.dart';
 import 'practice_page.dart';
 import 'subject_folders.dart';
-import 'create_question_page.dart';
+import 'create_notes_page.dart';
 
 class SubjectsPage extends StatelessWidget {
   const SubjectsPage({super.key});
@@ -29,7 +27,6 @@ class SubjectsPage extends StatelessWidget {
       ),
       SubjectFolders(
         subjects: book.rows('subject'),
-        questions: book.questions,
         onOpen: (s) => context.open(SubjectPage(id: s['id'])),
       ),
     ]);
@@ -86,11 +83,6 @@ class SubjectPage extends StatelessWidget {
       appBar: AppBar(
         title: Text(subject['name']),
         actions: [
-          IconButton(
-            tooltip: 'Note reviews',
-            onPressed: () => context.open(NoteReviewsPage(subject: id)),
-            icon: const Icon(Icons.description_outlined),
-          ),
           PopupMenuButton<String>(
             onSelected: (v) => modify(context, v),
             itemBuilder: (_) => [
@@ -114,15 +106,11 @@ class SubjectPage extends StatelessWidget {
           label: const Text('Practice'),
         ),
         ChapterSection(subject: id),
+        const TitleLine('Notes'),
         OutlinedButton.icon(
-          onPressed: () => context.open(QuestionBankPage(subject: id)),
-          icon: const Icon(Icons.quiz_outlined),
-          label: Text('View questions ($count)'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => context.open(CreateQuestionPage(subject: id)),
-          icon: const Icon(Icons.add),
-          label: const Text('Add question'),
+          onPressed: () => context.open(CreateNotesPage(subject: id)),
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Create Notes'),
         ),
       ]),
     );

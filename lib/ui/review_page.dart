@@ -15,7 +15,10 @@ class ReviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = context.watch<Notebook>(), d = b.records[id]!;
     final rows = b.rows('question').where((q) => q['document'] == id).toList();
-    final palette = AppPalette(Theme.of(context).brightness == Brightness.dark);
+    final palette = AppPalette(
+      Theme.of(context).brightness == Brightness.dark,
+      colorFriendly: b.colorFriendlyPalette,
+    );
     final colour = subjectColour(b.records[d['subject']]);
     return Scaffold(
       appBar: AppBar(title: const Text('Review Question Set')),

@@ -26,7 +26,7 @@ class _BankState extends State<QuestionBankPage> {
       book.questions,
       widget.subject,
       widget.chapter,
-    );
+    ).where((q) => q['_noteDerived'] != true).toList();
     final topics = {
       'All',
       ...questions
@@ -107,15 +107,21 @@ class _BankState extends State<QuestionBankPage> {
           ),
           onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
         ),
-        DropdownButtonFormField(
+        DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: topics.contains(topic) ? topic : 'All',
           decoration: const InputDecoration(labelText: 'Topic'),
           items: [
-            for (final t in topics) DropdownMenuItem(value: t, child: Text(t)),
+            for (final t in topics)
+              DropdownMenuItem(
+                value: t,
+                child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
           ],
           onChanged: (v) => setState(() => topic = v!),
         ),
-        DropdownButtonFormField(
+        DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: difficulty,
           decoration: const InputDecoration(
             labelText: 'Difficulty or progress',
@@ -129,7 +135,10 @@ class _BankState extends State<QuestionBankPage> {
               'Weak',
               'Mastered',
             ])
-              DropdownMenuItem(value: t, child: Text(t)),
+              DropdownMenuItem(
+                value: t,
+                child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
           ],
           onChanged: (v) => setState(() => difficulty = v!),
         ),

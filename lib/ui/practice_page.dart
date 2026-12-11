@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../data/practice_session.dart';
 import '../data/study_content.dart';
 import '../data/notebook.dart';
+import '../data/subject_styles.dart';
+import 'app_palette.dart';
 import 'common.dart';
 import 'revision_page.dart';
 
@@ -53,6 +55,37 @@ class _PracticeState extends State<PracticePage> {
           ? null
           : List<String>.from(jsonDecode(saved));
       final plan = buildPracticePlan(source, mode, previous: previous);
+      if (widget.dueOnly && plan.questions.length > 1) {
+        final exams = book.rows('exam')
+            .where((e) => e['date'].compareTo(today()) >= 0)
+            .toList()
+          ..sort((a, b) => a['date'].compareTo(b['date']));
+        final subjectRank = <String, int>{};
+        for (final exam in exams) {
+          subjectRank.putIfAbsent(exam['subject'].toString(), () => subjectRank.length);
+        }
+        final sourceById = {for (final q in source) q['id'].toString(): q};
+        int rank(Map<String, dynamic> q) {
+          final ids = q['_sourceIds'] as List? ?? [q['id']];
+          return ids.map((id) => subjectRank[sourceById[id.toString()]?['subject']?.toString()] ?? 99999)
+              .fold<int>(99999, (best, value) => value < best ? value : best);
+        }
+        int weakness(Map<String, dynamic> q) {
+          final ids = q['_sourceIds'] as List? ?? [q['id']];
+          return ids.map((id) => sourceById[id.toString()]?['rating'] as int? ?? 0)
+              .fold<int>(4, (weakest, value) => value < weakest ? value : weakest);
+        }
+        final indexed = plan.questions.indexed.toList();
+        indexed.sort((a, b) {
+          final byExam = rank(a.$2).compareTo(rank(b.$2));
+          if (byExam != 0) return byExam;
+          final byRecall = weakness(a.$2).compareTo(weakness(b.$2));
+          return byRecall != 0 ? byRecall : a.$1.compareTo(b.$1);
+        });
+        plan.questions
+          ..clear()
+          ..addAll(indexed.map((entry) => entry.$2));
+      }
       if (plan.questions.isEmpty) {
         setState(
           () => error = source.isEmpty
@@ -87,7 +120,18 @@ class _PracticeState extends State<PracticePage> {
 
   @override
   Widget build(BuildContext context) {
-    final dueCount = context.watch<Notebook>().due.length;
+    final book = context.watch<Notebook>();
+    final dueCount = book.due.length;
+    final subjectId = widget.subject ??
+        (widget.dueOnly && book.due.isNotEmpty ? book.due.first['subject'] as String? : null);
+    final palette = AppPalette(
+      Theme.of(context).brightness == Brightness.dark,
+      colorFriendly: book.colorFriendlyPalette,
+    );
+    final accent = subjectId == null
+        ? Theme.of(context).colorScheme.primary
+        : palette.folderAccent(subjectColour(book.records[subjectId]));
+    final accentText = accent.computeLuminance() > .45 ? Colors.black : Colors.white;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -115,6 +159,10 @@ class _PracticeState extends State<PracticePage> {
                 ? null
                 : () => start(entry.key),
             icon: Icon(entry.value),
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: accentText,
+            ),
             label: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(entry.key),

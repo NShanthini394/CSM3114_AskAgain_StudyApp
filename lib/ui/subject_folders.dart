@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../data/notebook.dart';
 import '../data/subject_styles.dart';
@@ -8,19 +9,25 @@ class SubjectFolders extends StatelessWidget {
   const SubjectFolders({
     super.key,
     required this.subjects,
-    required this.questions,
     required this.onOpen,
   });
-  final List<StudyRecord> subjects, questions;
+  final List<StudyRecord> subjects;
   final ValueChanged<StudyRecord> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette(Theme.of(context).brightness == Brightness.dark);
-    final counts = <String, int>{};
-    for (final question in questions) {
-      final id = question['subject'];
-      if (id is String) counts[id] = (counts[id] ?? 0) + 1;
+    final book = context.watch<Notebook>();
+    final palette = AppPalette(
+      Theme.of(context).brightness == Brightness.dark,
+      colorFriendly: book.colorFriendlyPalette,
+    );
+    final chapters = book.rows('chapter');
+    final chapterCounts = <String, int>{};
+    for (final chapter in chapters) {
+      final subjectId = chapter['subject'];
+      if (subjectId is String) {
+        chapterCounts[subjectId] = (chapterCounts[subjectId] ?? 0) + 1;
+      }
     }
     return LayoutBuilder(
       builder: (context, space) {
@@ -41,7 +48,7 @@ class SubjectFolders extends StatelessWidget {
                 child: Card(
                   margin: EdgeInsets.zero,
                   color: palette.folder(subjectColour(subject)),
-                  elevation: 2,
+                  elevation: 1,
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => onOpen(subject),
@@ -71,7 +78,9 @@ class SubjectFolders extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '${counts[subject['id']] ?? 0} ${(counts[subject['id']] ?? 0) == 1 ? 'question' : 'questions'}',
+                              _chapterCountLabel(
+                                chapterCounts[subject['id']] ?? 0,
+                              ),
                               style: TextStyle(color: palette.text),
                             ),
                           ],
@@ -87,3 +96,6 @@ class SubjectFolders extends StatelessWidget {
     );
   }
 }
+
+String _chapterCountLabel(int count) =>
+    '$count ${count == 1 ? 'chapter' : 'chapters'}';

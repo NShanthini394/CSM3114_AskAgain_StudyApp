@@ -1,9 +1,12 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../data/answer_formats.dart';
+import '../data/notebook.dart';
 import '../data/study_content.dart';
+import 'app_palette.dart';
 
 class StructuredAnswer extends StatefulWidget {
   const StructuredAnswer({
@@ -146,16 +149,12 @@ class _StructuredState extends State<StructuredAnswer> {
     bool active,
     VoidCallback tap,
   ) {
-    const palette = [
-      Colors.green,
-      Colors.blue,
-      Colors.orange,
-      Colors.purple,
-      Colors.teal,
-      Colors.pink,
-    ];
     final colors = Theme.of(context).colorScheme;
-    final color = matched ? palette[pair! % palette.length] : colors.primary;
+    final palette = AppPalette(
+      Theme.of(context).brightness == Brightness.dark,
+      colorFriendly: context.watch<Notebook>().colorFriendlyPalette,
+    );
+    final color = matched ? palette.matchPair(pair!) : colors.primary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Semantics(
@@ -192,9 +191,7 @@ class _StructuredState extends State<StructuredAnswer> {
                       'Pair ${pair! + 1}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : palette[pair % palette.length].shade800,
+                        color: colors.onSurface,
                       ),
                     ),
                   Text(text, softWrap: true),

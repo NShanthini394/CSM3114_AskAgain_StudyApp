@@ -1,4 +1,4 @@
-"""Regenerate AskAgain v1.7.4 monochrome design documents.
+"""Regenerate AskAgain v1.7.7 monochrome design documents.
 
 Run from any directory: python tool/create_wireframes.py
 All three deliverables are written to output/pdf/. Sketches are drawn directly
@@ -204,7 +204,7 @@ SCREENS = [
     ("Session Details", "Session Details", [("heading", "Subject - date"), ("text", "Reviewed / need practice"), ("list", "Question results"), ("list", "Question results")], False),
     ("Exam Goals", "Exam Goals", [("button", "Add exam"), ("list", "Exam - subject - date"), ("button", "Revise Subject / Edit / Delete")], False),
     ("Exam Editor", "Add Exam / Edit Exam", [("field", "Exam Name"), ("field", "Subject"), ("field", "Date"), ("button", "Save exam")], False),
-    ("Profile & Settings", "Profile and Settings", [("field", "Name / Education Level"), ("field", "Appearance / Font / Text Size"), ("card", "Reading Preview"), ("field", "Daily Reminder / Quiet Hours"), ("button", "Replay Tutorial"), ("button", "About AskAgain"), ("link", "Sign In / Log Out / Delete")], False),
+    ("Profile & Settings", "Profile and Settings", [("field", "Name / Education Level"), ("field", "Appearance / Font / Text Size"), ("card", "Colour-Friendly Palette + Preview"), ("card", "Reading Preview"), ("field", "Daily Reminder / Quiet Hours"), ("button", "Replay Tutorial"), ("button", "About AskAgain"), ("link", "Sign In / Log Out / Delete")], False),
     ("About AskAgain", "About AskAgain", [("hero", "App logo + version"), ("heading", "Purpose and SDG 4"), ("text", "Study features"), ("text", "Developer / academic credits"), ("button", "Third-Party Packages & Licenses"), ("text", "Study accuracy note")], False),
     ("Note Reviews", "Note Reviews", [("heading", "Documents / Question Sets"), ("list", "Draft / completed set - tap to open"), ("list", "Draft / completed set - tap to open")], False),
 ]
@@ -323,7 +323,7 @@ def wireframe_pages(c):
     entries = [(name, i + 1) for i, name in enumerate(INVENTORY)]
     entries += [(name, None) for name in SUPPLEMENTARY]
     for start in range(0, len(entries), 3):
-        page_header(c, "AskAgain - Mobile Wireframes | v1.7.4",
+        page_header(c, "AskAgain - Mobile Wireframes | v1.7.7",
                     "25 numbered screen widgets; Revision Tab is embedded; Generation Status is a modal dialog (unnumbered).")
         for column, (name, number) in enumerate(entries[start:start + 3]):
             phone(c, 26 + column * 274, PAGE_H - 94,
@@ -337,14 +337,14 @@ def wireframe_pages(c):
 
 def proposal_pages():
     c = canvas.Canvas(str(PROPOSAL_OUTPUT), pagesize=(PAGE_W, PAGE_H))
-    c.setTitle("AskAgain v1.7.4 - Proposal Wireframes Selection")
+    c.setTitle("AskAgain v1.7.7 - Proposal Wireframes Selection")
     c.setAuthor("AskAgain project")
     # Ten selected screens in the requested order, with 2-3 per page.
     groups = [PROPOSAL[:3], PROPOSAL[3:6], PROPOSAL[6:8], PROPOSAL[8:]]
     number = 0
     for page, screens in enumerate(groups):
         page_header(c, "AskAgain - Proposal Wireframes",
-                    "10 core screens selected from the 25-screen AskAgain v1.7.4 inventory")
+                    "10 core screens selected from the 25-screen AskAgain v1.7.7 inventory")
         start_left = 26 if len(screens) == 3 else 163
         for column, name in enumerate(screens):
             number += 1
@@ -365,7 +365,7 @@ def proposal_pages():
 def main():
     assert len(INVENTORY) == 25 and len(PROPOSAL) == 10
     c = canvas.Canvas(str(OUTPUT), pagesize=(PAGE_W, PAGE_H))
-    c.setTitle("AskAgain v1.7.4 - Wireframes and Navigation Flow")
+    c.setTitle("AskAgain v1.7.7 - Wireframes and Navigation Flow")
     c.setAuthor("AskAgain project")
     navigation_page(c)
     wireframe_pages(c)

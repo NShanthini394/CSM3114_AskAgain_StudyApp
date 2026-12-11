@@ -22,8 +22,8 @@ class NeedsAttentionSection extends StatelessWidget {
         const SizedBox(height: 8),
         if (groups.isEmpty)
           const Text(
-            'Record what was difficult after a practice question. '
-            'Your questions will appear here for focused revision.',
+            'Questions you mark as difficult, or rate “Forgot” or '
+            '“Partially remembered,” will appear here for focused revision.',
           )
         else ...[
           const Text('Tap a difficulty to learn or practise its questions.'),
@@ -67,9 +67,9 @@ class AttentionPage extends StatelessWidget {
             '${content.length} ${content.length == 1 ? 'Question Needs' : 'Questions Need'} Attention',
           ),
           const Text(
-            'Based on each question’s latest practice difficulty. '
+            'Based on each question’s latest practice rating or difficulty. '
             'Repeated attempts count once. A new practice attempt replaces '
-            'the previous difficulty; mastered questions leave this list.',
+            'the previous result; mastered questions leave this list.',
           ),
           FilledButton.icon(
             onPressed: () => context.open(LearningPage(questionIds: ids)),

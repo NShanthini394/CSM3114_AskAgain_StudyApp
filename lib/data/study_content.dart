@@ -77,12 +77,14 @@ ContentRecord makeBlankExercise(ContentRecord question, Set<int> selected) {
   var cursor = 0;
   final prompt = StringBuffer();
   final blanks = <List<String>>[];
+  final blankAnswerRanges = <List<int>>[];
   for (final i in indices) {
     final word = words[i];
     prompt.write(text.substring(cursor, word.start));
     prompt.write('___');
     cursor = word.end;
     blanks.add([word.group(0)!]);
+    blankAnswerRanges.add([word.start, word.end]);
   }
   prompt.write(text.substring(cursor));
   return {
@@ -90,6 +92,7 @@ ContentRecord makeBlankExercise(ContentRecord question, Set<int> selected) {
     'prompt': prompt.toString(),
     'responseFormat': 'Fill in the blanks',
     'blanks': blanks,
+    '_blankAnswerRanges': blankAnswerRanges,
     '_derived': true,
   };
 }
