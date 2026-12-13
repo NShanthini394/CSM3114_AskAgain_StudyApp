@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_ai/firebase_ai.dart';
@@ -11,8 +12,25 @@ import 'generation.dart';
 import 'source_notes.dart';
 
 const visualSummaryChunkCharacters = 22000;
-const visualSummaryBatchItemLimit = 3;
-const visualSummaryFinalItemLimit = 8;
+const visualSummaryMinimumNodeLimit = 8;
+const visualSummaryMaximumNodeLimit = 60;
+
+/// Estimates how many useful study points the selected source can support.
+/// This is deliberately a target, not a promise: the model may return fewer
+/// points when the source is repetitive or does not contain enough evidence.
+int visualSummaryAutoNodeLimit(Map<int, String> pages) {
+  if (pages.isEmpty) return 0;
+  final characters = pages.values.fold<int>(
+    0,
+    (sum, page) => sum + math.min(page.length, 4000),
+  );
+  final byPages = (pages.length * .75).ceil();
+  final byText = (characters / 1200).ceil();
+  return math.max(
+    visualSummaryMinimumNodeLimit,
+    math.min(visualSummaryMaximumNodeLimit, math.max(byPages, byText)),
+  );
+}
 
 class VisualSummaryPassage {
   const VisualSummaryPassage({
@@ -107,6 +125,7 @@ class VisualSummaryGeneration {
     required this.language,
     required this.subjectName,
     required this.chapterName,
+    this.nodeLimit,
   });
 
   final Notebook book;
@@ -117,6 +136,11 @@ class VisualSummaryGeneration {
   final String language;
   final String subjectName;
   final String chapterName;
+  final int? nodeLimit;
+
+  int get targetNodeLimit => (nodeLimit ?? visualSummaryAutoNodeLimit(pages))
+      .clamp(visualSummaryMinimumNodeLimit, visualSummaryMaximumNodeLimit)
+      .toInt();
 
   Future<VisualSummary> generate(
     void Function(String) status,
@@ -133,6 +157,10 @@ class VisualSummaryGeneration {
     final chunks = visualSummaryChunks(pages);
     if (chunks.isEmpty) throw StateError('No readable note text was selected.');
     final calls = chunks.length == 1 ? 1 : chunks.length + 1;
+    final target = targetNodeLimit;
+    final sectionLimit = chunks.length == 1
+        ? target
+        : math.max(3, (target / chunks.length).ceil() + 2);
     if (calls > dailyGenerationRequestAllowance) {
       throw StateError(
         'This selection needs about $calls AI requests. AskAgain allows '
@@ -152,9 +180,7 @@ class VisualSummaryGeneration {
       final validated = _validate(
         data,
         chunks[i].pages,
-        chunkLimit: chunks.length == 1
-            ? visualSummaryFinalItemLimit
-            : visualSummaryBatchItemLimit,
+        chunkLimit: sectionLimit,
       );
       if (validated.nodes.isEmpty) {
         throw StateError(
@@ -170,12 +196,12 @@ class VisualSummaryGeneration {
     status('Combining source sections into one visual…');
     await _reserveRequest(cancellation);
     final combined = await cancellation.untilCancelled(
-      _ask(_finalPrompt(extracted)),
+      _ask(_finalPrompt(extracted, target)),
     );
     final result = _validate(
       combined,
       pages.keys.toSet(),
-      chunkLimit: visualSummaryFinalItemLimit,
+      chunkLimit: target,
     );
     if (result.nodes.isEmpty) {
       throw StateError(
@@ -284,18 +310,18 @@ class VisualSummaryGeneration {
       'Compare ideas: choose two main ideas that the source actually compares. For every node, label is the shared comparison feature, group is the exact name of one side being compared, and detail is a short value for that side. Include matching nodes for both sides under every feature so the points can form table columns. Use compact phrases, not paragraphs. Do not invent a comparison if the source does not make one.',
     if (style == 'Concept map')
       'Concept map: make nodes for the main idea and its supporting concepts. Use short labels and useful links whose relation says how two concepts connect (such as causes, includes, or depends on). Do not arrange the nodes as steps or comparison sides.',
-    'Return at most ${total == 1 ? visualSummaryFinalItemLimit : visualSummaryBatchItemLimit} distinct useful nodes. Each node has a short label, frontQuestion (a clear, simple question of 8 to 18 words that gives enough context to answer; do not use the label alone), detail of one plain-language sentence (under 25 words), sourcePage, evidence (an exact continuous quote of 8 to 25 words copied from that page, under 220 characters), and group (use the exact comparison side for Compare; otherwise a short topic group).',
+    'Return at most ${total == 1 ? targetNodeLimit : math.max(3, (targetNodeLimit / total).ceil() + 2)} distinct useful nodes. Each node has a short label, frontQuestion (a clear, simple question of 8 to 18 words that gives enough context to answer; do not use the label alone), detail of one plain-language sentence (under 25 words), sourcePage, evidence (an exact continuous quote of 8 to 25 words copied from that page, under 220 characters), and group (use the exact comparison side for Compare; otherwise a short topic group).',
     if (total > 1) 'For this extraction stage, links can be an empty array.',
     'Include a short title and takeaway.',
     'Numbered source passages: ${jsonEncode(source.passages.map((passage) => passage.toMap()).toList())}',
   ].join('\n');
 
-  String _finalPrompt(List<Map<String, dynamic>> parts) => [
+  String _finalPrompt(List<Map<String, dynamic>> parts, int target) => [
     'Combine these section summaries into one coherent visual study summary.',
     'Subject: $subjectName. Chapter: $chapterName.',
     if (focus.trim().isNotEmpty) 'Focus on: ${focus.trim()}.',
     'Visual style: $style. Language: $language.',
-    'Create at most $visualSummaryFinalItemLimit nodes. Remove repetition and keep the essential ideas across the whole selected source. Use plain language, short sentences, and explain unfamiliar technical terms simply while preserving the source term.',
+    'Create at most $target nodes. Remove repetition but preserve the important ideas across the whole selected source. Use plain language, short sentences, and explain unfamiliar technical terms simply while preserving the source term.',
     'Give every node a separate frontQuestion: a clear, simple question of 8 to 18 words that gives enough context to answer. Never use a technical label by itself as the question.',
     if (style == 'Process')
       'Process steps: preserve the true sequence, number each step, and use links only for sequence or dependency.',

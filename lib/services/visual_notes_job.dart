@@ -34,6 +34,7 @@ class VisualNotesJob extends ChangeNotifier {
   String? _subjectName;
   String? _chapterName;
   String? _style;
+  int? _nodeLimit;
   GenerationCancellation? _cancellation;
 
   double? get progress => totalRequests == 0
@@ -57,6 +58,7 @@ class VisualNotesJob extends ChangeNotifier {
     required String language,
     required String subjectName,
     required String chapterName,
+    required int? nodeLimit,
   }) {
     if (visible) return false;
     _book = book;
@@ -69,6 +71,7 @@ class VisualNotesJob extends ChangeNotifier {
     _language = language;
     _subjectName = subjectName;
     _chapterName = chapterName;
+    _nodeLimit = nodeLimit;
     _cancellation = GenerationCancellation();
     visible = true;
     running = true;
@@ -107,6 +110,7 @@ class VisualNotesJob extends ChangeNotifier {
         language: _language!,
         subjectName: _subjectName!,
         chapterName: _chapterName!,
+        nodeLimit: _nodeLimit,
       ).generate(_update, _cancellation!);
       completedRequests = totalRequests;
       stage = 'Your notes are ready to review.';

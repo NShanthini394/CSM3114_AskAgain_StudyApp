@@ -43,6 +43,7 @@ class VisualNotesCreatePage extends StatefulWidget {
 
 class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
   String style = 'Concept map';
+  String nodeCount = 'Auto';
   late String focus = widget.focus;
   late String language = widget.language;
   String error = '';
@@ -56,6 +57,8 @@ class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
   }
 
   int get estimatedRequests => visualSummaryRequestCount(widget.pages);
+  int? get selectedNodeLimit => nodeCount == 'Auto' ? null : int.parse(nodeCount);
+  int get estimatedNodes => selectedNodeLimit ?? visualSummaryAutoNodeLimit(widget.pages);
 
   Future<void> create() async {
     if (starting) return;
@@ -128,7 +131,7 @@ class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
     final accepted = await confirm(
       context,
       'Create notes with AI?',
-      'Send text from ${widget.pages.length} selected pages of “${widget.notes.name}” to Gemini? This uses about $estimatedRequests AI request${estimatedRequests == 1 ? '' : 's'} and creates a ${style.toLowerCase()} layout. Long notes are split into $chunkCount sections and combined. Each point includes a source quote and page reference.',
+      'Send text from ${widget.pages.length} selected pages of “${widget.notes.name}” to Gemini? AskAgain will create up to about $estimatedNodes content-based notes using about $estimatedRequests AI request${estimatedRequests == 1 ? '' : 's'} and a ${style.toLowerCase()} layout. Long notes are split into $chunkCount sections and combined. Each point includes a source quote and page reference.',
     );
     if (!mounted) return;
     if (!accepted) {
@@ -148,6 +151,7 @@ class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
       language: language,
       subjectName: subject?['name']?.toString() ?? 'Study notes',
       chapterName: book.records[widget.chapter]?['name']?.toString() ?? '',
+      nodeLimit: selectedNodeLimit,
     );
     if (acceptedJob && mounted) {
       Navigator.popUntil(context, (route) => route.isFirst);
@@ -181,7 +185,7 @@ class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${widget.pages.length} selected pages • about $estimatedRequests AI request${estimatedRequests == 1 ? '' : 's'}',
+                  '${widget.pages.length} selected pages • about $estimatedNodes notes • $estimatedRequests AI request${estimatedRequests == 1 ? '' : 's'}',
                 ),
                 if (chunkCount > 1)
                   Text(
@@ -216,6 +220,21 @@ class _VisualNotesCreatePageState extends State<VisualNotesCreatePage> {
           onChanged: starting
               ? null
               : (value) => setState(() => style = value!),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: nodeCount,
+          decoration: const InputDecoration(
+            labelText: 'Number of notes',
+            helperText: 'Auto estimates the amount from page count and readable text.',
+          ),
+          items: const [
+            DropdownMenuItem(value: 'Auto', child: Text('Auto based on content')),
+            DropdownMenuItem(value: '8', child: Text('Up to 8')),
+            DropdownMenuItem(value: '15', child: Text('Up to 15')),
+            DropdownMenuItem(value: '30', child: Text('Up to 30')),
+            DropdownMenuItem(value: '50', child: Text('Up to 50')),
+          ],
+          onChanged: starting ? null : (value) => setState(() => nodeCount = value!),
         ),
         TextField(
           enabled: !starting,

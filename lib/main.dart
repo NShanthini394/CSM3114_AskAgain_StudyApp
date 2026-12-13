@@ -29,30 +29,38 @@ class StartupApp extends StatefulWidget {
 }
 
 class _StartupAppState extends State<StartupApp> {
+  static const _minimumSplashDuration = Duration(milliseconds: 1100);
   late Future<Notebook> startup = openNotebook();
   bool openRevision = false;
 
   Future<Notebook> openNotebook() async {
-    final book = await Notebook.open();
+    final started = DateTime.now();
     try {
-      await Reminders.init(() {
-        if (!book.active) return;
-        if (navigation.currentState == null) {
-          openRevision = true;
-        } else {
-          navigation.currentState!.push(
-            MaterialPageRoute(
-              builder: (_) => const PracticePage(dueOnly: true),
-            ),
-          );
-        }
-      });
-      if (book.active) await Reminders.refresh(book);
-    } catch (error, stack) {
-      // Students must retain access to their notebook if reminder setup fails.
-      debugPrint('Reminder setup failed: $error\n$stack');
+      final book = await Notebook.open();
+      try {
+        await Reminders.init(() {
+          if (!book.active) return;
+          if (navigation.currentState == null) {
+            openRevision = true;
+          } else {
+            navigation.currentState!.push(
+              MaterialPageRoute(
+                builder: (_) => const PracticePage(dueOnly: true),
+              ),
+            );
+          }
+        });
+        if (book.active) await Reminders.refresh(book);
+      } catch (error, stack) {
+        // Students must retain access to their notebook if reminder setup fails.
+        debugPrint('Reminder setup failed: $error\n$stack');
+      }
+      return book;
+    } finally {
+      final elapsed = DateTime.now().difference(started);
+      final remaining = _minimumSplashDuration - elapsed;
+      if (remaining > Duration.zero) await Future<void>.delayed(remaining);
     }
-    return book;
   }
 
   @override
