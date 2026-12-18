@@ -34,9 +34,37 @@ String _excerpt(String text, int limit) {
 
 bool isTemporaryGenerationFailure(Object error) {
   final message = error.toString();
-  return message.contains('TimeoutException') ||
+  return isNetworkGenerationFailure(error) ||
+      message.contains('TimeoutException') ||
       RegExp(r'Server Error \[(502|503|504)\]').hasMatch(message) ||
       isGenerationOverloaded(error);
+}
+
+/// Returns true for errors that normally mean the device cannot reach
+/// Firebase/Gemini.  Do not depend on a connectivity plugin here: a device
+/// can be connected to Wi-Fi while the route to the service is unavailable.
+/// The request itself is the most reliable connectivity check.
+bool isNetworkGenerationFailure(Object error) {
+  final message = error.toString().toLowerCase();
+  const indicators = [
+    'socketexception',
+    'httpexception',
+    'clientexception',
+    'networkerror',
+    'network request failed',
+    'could not connect',
+    'failed host lookup',
+    'network is unreachable',
+    'no internet',
+    'internet connection',
+    'unable to resolve host',
+    'connection refused',
+    'connection reset',
+    'connection closed',
+    'connection timed out',
+    'dns',
+  ];
+  return indicators.any(message.contains);
 }
 
 /// Retry only the explicit provider overload, not every internal/server error.
@@ -47,6 +75,11 @@ bool isGenerationOverloaded(Object error) {
 }
 
 String generationFailureMessage(Object error) {
+  if (isNetworkGenerationFailure(error)) {
+    return 'No internet connection was available while generating questions. '
+        'Any completed batches are saved. Reconnect and tap Retry to continue '
+        'from the unfinished batch.';
+  }
   if (isGenerationOverloaded(error)) {
     return 'Google’s AI service is busy, even after one automatic retry. '
         'This is a server-capacity problem, not a PDF or daily-quota error. '

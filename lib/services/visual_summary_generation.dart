@@ -9,6 +9,7 @@ import '../data/study_rules.dart';
 import '../data/visual_summary.dart';
 import 'generation_cancellation.dart';
 import 'generation.dart';
+import 'generation_quota.dart';
 import 'source_notes.dart';
 
 const visualSummaryChunkCharacters = 22000;
@@ -22,7 +23,7 @@ int visualSummaryAutoNodeLimit(Map<int, String> pages) {
   if (pages.isEmpty) return 0;
   final characters = pages.values.fold<int>(
     0,
-    (sum, page) => sum + math.min(page.length, 4000),
+    (total, page) => total + math.min(page.length, 4000),
   );
   final byPages = (pages.length * .75).ceil();
   final byText = (characters / 1200).ceil();
@@ -146,53 +147,68 @@ class VisualSummaryGeneration {
     void Function(String) status,
     GenerationCancellation cancellation,
   ) async {
-    if (!book.cloud) {
-      throw StateError(
-        'AI summaries require the Firebase-connected AskAgain build.',
+    _checkPlan();
+    final chunks = visualSummaryChunks(pages);
+    final extracted = <Map<String, dynamic>>[];
+    for (var i = 0; i < chunks.length; i++) {
+      extracted.add(
+        await generateSection(i, status, cancellation),
       );
     }
-    if (pages.isEmpty || pages.length > 80) {
-      throw StateError('Choose between 1 and 80 readable source pages.');
-    }
+    return combineSections(extracted, status, cancellation);
+  }
+
+  /// Generates one source section. The result can be checkpointed by the job
+  /// before the next section is requested.
+  Future<Map<String, dynamic>> generateSection(
+    int index,
+    void Function(String) status,
+    GenerationCancellation cancellation,
+  ) async {
+    _checkPlan();
     final chunks = visualSummaryChunks(pages);
-    if (chunks.isEmpty) throw StateError('No readable note text was selected.');
-    final calls = chunks.length == 1 ? 1 : chunks.length + 1;
+    if (index < 0 || index >= chunks.length) {
+      throw StateError('The requested notes section is no longer available.');
+    }
     final target = targetNodeLimit;
     final sectionLimit = chunks.length == 1
         ? target
         : math.max(3, (target / chunks.length).ceil() + 2);
-    if (calls > dailyGenerationRequestAllowance) {
-      throw StateError(
-        'This selection needs about $calls AI requests. AskAgain allows '
-        '$dailyGenerationRequestAllowance per day for this account. Choose '
-        'fewer pages.',
-      );
-    }
-
-    final extracted = <Map<String, dynamic>>[];
-    for (var i = 0; i < chunks.length; i++) {
-      cancellation.throwIfCancelled();
-      status('Summarising source section ${i + 1} of ${chunks.length}…');
-      await _reserveRequest(cancellation);
-      final data = await cancellation.untilCancelled(
-        _ask(_batchPrompt(chunks[i], i + 1, chunks.length)),
-      );
-      final validated = _validate(
-        data,
-        chunks[i].pages,
-        chunkLimit: sectionLimit,
-      );
-      if (validated.nodes.isEmpty) {
-        throw StateError(
-          'The notes did not produce any summary points with verifiable source quotes. Try a clearer or narrower selection.',
-        );
-      }
-      extracted.add(validated.toMap());
-    }
-
     cancellation.throwIfCancelled();
+    status('Summarising source section ${index + 1} of ${chunks.length}…');
+    await _reserveRequest(cancellation);
+    final data = await cancellation.untilCancelled(
+      _ask(_batchPrompt(chunks[index], index + 1, chunks.length)),
+    );
+    final validated = _validate(
+      data,
+      chunks[index].pages,
+      chunkLimit: sectionLimit,
+    );
+    if (validated.nodes.isEmpty) {
+      throw StateError(
+        'The notes did not produce any summary points with verifiable source quotes. Try a clearer or narrower selection.',
+      );
+    }
+    return validated.toMap();
+  }
+
+  /// Combines already checkpointed sections. This is separate so a failed
+  /// final combine can be retried without repeating section requests.
+  Future<VisualSummary> combineSections(
+    List<Map<String, dynamic>> extracted,
+    void Function(String) status,
+    GenerationCancellation cancellation,
+  ) async {
+    _checkPlan();
+    final chunks = visualSummaryChunks(pages);
+    if (extracted.length != chunks.length) {
+      throw StateError('All source sections must finish before combining notes.');
+    }
+    final target = targetNodeLimit;
     if (chunks.length == 1) return VisualSummary.fromMap(extracted.single);
 
+    cancellation.throwIfCancelled();
     status('Combining source sections into one visual…');
     await _reserveRequest(cancellation);
     final combined = await cancellation.untilCancelled(
@@ -209,6 +225,27 @@ class VisualSummaryGeneration {
       );
     }
     return result;
+  }
+
+  void _checkPlan() {
+    if (!book.cloud) {
+      throw StateError(
+        'AI summaries require the Firebase-connected AskAgain build.',
+      );
+    }
+    if (pages.isEmpty || pages.length > 80) {
+      throw StateError('Choose between 1 and 80 readable source pages.');
+    }
+    final chunks = visualSummaryChunks(pages);
+    if (chunks.isEmpty) throw StateError('No readable note text was selected.');
+    final calls = chunks.length == 1 ? 1 : chunks.length + 1;
+    if (calls > dailyGenerationRequestAllowance) {
+      throw StateError(
+        'This selection needs about $calls AI requests. AskAgain allows '
+        '$dailyGenerationRequestAllowance per day for this account. Choose '
+        'fewer pages.',
+      );
+    }
   }
 
   Future<void> _reserveRequest(GenerationCancellation cancellation) async {
@@ -279,9 +316,21 @@ class VisualSummaryGeneration {
         'synonyms. Keep explanations concise and readable. Return only the requested JSON object.',
       ),
     );
-    final response = await model
-        .generateContent([Content.text(prompt)])
-        .timeout(const Duration(seconds: 180));
+    late final GenerateContentResponse response;
+    try {
+      response = await model
+          .generateContent([Content.text(prompt)])
+          .timeout(const Duration(seconds: 180));
+    } catch (error) {
+      final message = error.toString();
+      if (RegExp(
+        r'quota|rate.?limit|resource.?exhausted|\b429\b',
+        caseSensitive: false,
+      ).hasMatch(message)) {
+        throw GenerationQuotaPause.fromMessage(message, DateTime.now());
+      }
+      rethrow;
+    }
     final raw = response.text?.trim() ?? '';
     if (raw.isEmpty) throw StateError('The AI returned an empty summary.');
     final cleaned = raw
@@ -303,6 +352,8 @@ class VisualSummaryGeneration {
     'Subject: $subjectName. Chapter: $chapterName.',
     if (focus.trim().isNotEmpty) 'Focus on: ${focus.trim()}.',
     'Language: $language.',
+    'Preferred explanation depth: ${profileExplanationDepth(book.profile)}. '
+    '${explanationDepthInstruction(book.profile)}',
     'Visual style: $style. Follow only the matching layout instructions below.',
     if (style == 'Process')
       'Process steps: show events or actions in the order they happen. Give each node a short numbered step label, explain one step in plain language, and use links only to show sequence or dependency. Do not turn an unordered topic into a process.',
@@ -310,7 +361,7 @@ class VisualSummaryGeneration {
       'Compare ideas: choose two main ideas that the source actually compares. For every node, label is the shared comparison feature, group is the exact name of one side being compared, and detail is a short value for that side. Include matching nodes for both sides under every feature so the points can form table columns. Use compact phrases, not paragraphs. Do not invent a comparison if the source does not make one.',
     if (style == 'Concept map')
       'Concept map: make nodes for the main idea and its supporting concepts. Use short labels and useful links whose relation says how two concepts connect (such as causes, includes, or depends on). Do not arrange the nodes as steps or comparison sides.',
-    'Return at most ${total == 1 ? targetNodeLimit : math.max(3, (targetNodeLimit / total).ceil() + 2)} distinct useful nodes. Each node has a short label, frontQuestion (a clear, simple question of 8 to 18 words that gives enough context to answer; do not use the label alone), detail of one plain-language sentence (under 25 words), sourcePage, evidence (an exact continuous quote of 8 to 25 words copied from that page, under 220 characters), and group (use the exact comparison side for Compare; otherwise a short topic group).',
+    'Return at most ${total == 1 ? targetNodeLimit : math.max(3, (targetNodeLimit / total).ceil() + 2)} distinct useful nodes. Each node has a short label, frontQuestion (a clear, simple question of 8 to 18 words that gives enough context to answer; do not use the label alone), detail of one plain-language sentence at the requested depth, sourcePage, evidence (an exact continuous quote of 8 to 25 words copied from that page, under 220 characters), and group (use the exact comparison side for Compare; otherwise a short topic group).',
     if (total > 1) 'For this extraction stage, links can be an empty array.',
     'Include a short title and takeaway.',
     'Numbered source passages: ${jsonEncode(source.passages.map((passage) => passage.toMap()).toList())}',
@@ -321,6 +372,8 @@ class VisualSummaryGeneration {
     'Subject: $subjectName. Chapter: $chapterName.',
     if (focus.trim().isNotEmpty) 'Focus on: ${focus.trim()}.',
     'Visual style: $style. Language: $language.',
+    'Preferred explanation depth: ${profileExplanationDepth(book.profile)}. '
+        'Adjust each node’s detail and wording to this preference while keeping all claims supported by the source.',
     'Create at most $target nodes. Remove repetition but preserve the important ideas across the whole selected source. Use plain language, short sentences, and explain unfamiliar technical terms simply while preserving the source term.',
     'Give every node a separate frontQuestion: a clear, simple question of 8 to 18 words that gives enough context to answer. Never use a technical label by itself as the question.',
     if (style == 'Process')

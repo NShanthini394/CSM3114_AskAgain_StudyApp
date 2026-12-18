@@ -38,8 +38,20 @@ void main() {
           'FirebaseAIException: Server Error [503]: unavailable',
         ) &&
         isTemporaryGenerationFailure('TimeoutException after 0:03:00') &&
+        isTemporaryGenerationFailure(
+          'SocketException: Failed host lookup: api.google.com',
+        ) &&
         !isTemporaryGenerationFailure('Quota exceeded for free tier') &&
         !isTemporaryGenerationFailure('Server Error [429]'),
     'Only transient failures receive an automatic retry',
+  );
+  check(
+    generationFailureMessage(
+          'SocketException: Failed host lookup: api.google.com',
+        ).contains('No internet connection') &&
+        generationFailureMessage(
+          'SocketException: Failed host lookup: api.google.com',
+        ).contains('Completed batches are saved'),
+    'Offline failures explain checkpointed progress and retry',
   );
 }

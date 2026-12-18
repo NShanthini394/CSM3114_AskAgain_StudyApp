@@ -57,30 +57,20 @@ android {
 
     buildTypes {
         release {
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-            if (!signingProperties.isEmpty) {
-                signingConfig = signingConfigs.create("release").apply {
-                    keyAlias = signingProperties.getProperty("keyAlias")
-                    keyPassword = signingProperties.getProperty("keyPassword")
-                    storeFile = file(signingProperties.getProperty("storeFile"))
-                    storePassword = signingProperties.getProperty("storePassword")
-                }
-            }
-        }
-    }
-}
-
-// Require private credentials when creating a release artifact, not for debug runs.
-tasks.configureEach {
-    if (name.matches(Regex("(assemble|bundle|package|publish).*Release.*"))) {
-        doFirst {
             if (signingProperties.isEmpty) {
                 throw GradleException(
                     "Release signing is not configured. Add android/key.properties and the release keystore."
                 )
+            }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = signingConfigs.create("release").apply {
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+                storeFile = file(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
             }
         }
     }
@@ -97,6 +87,5 @@ flutter {
 }
 
 dependencies {
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

@@ -18,6 +18,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef StudyRecord = Map<String, dynamic>;
+const explanationDepths = ['Quick review', 'Balanced', 'In-depth'];
+const defaultExplanationDepth = 'Balanced';
+
+String profileExplanationDepth(StudyRecord profile) {
+  final saved = profile['explanationDepth']?.toString();
+  if (explanationDepths.contains(saved)) return saved!;
+  return switch (profile['level']?.toString()) {
+    'Pre-university' => 'In-depth',
+    'Postgraduate' || 'Professional' => 'In-depth',
+    _ => defaultExplanationDepth,
+  };
+}
+
+String explanationDepthInstruction(StudyRecord profile) => switch (
+  profileExplanationDepth(profile)
+) {
+  'Quick review' =>
+    'Keep only the essential ideas: use 2 to 3 short bullets and stay under about 45 words.',
+  'In-depth' =>
+    'Include definitions, reasoning, and useful context: use 4 to 7 short bullets and stay under about 140 words.',
+  _ =>
+    'Give clear standard detail: use 2 to 5 short bullets and stay under about 80 words.',
+};
 String today([DateTime? t]) =>
     (t ?? DateTime.now()).toLocal().toIso8601String().split('T').first;
 int _idSequence = 0;
@@ -127,6 +150,11 @@ class Notebook extends ChangeNotifier {
     }
     active = true;
     if (cloud) await _resumeGuestImport();
+    if (profile.isNotEmpty && profile['explanationDepth'] == null) {
+      final migrated = {...profile, 'explanationDepth': profileExplanationDepth(profile)};
+      migrated.remove('level');
+      await save(migrated);
+    }
     final styles = missingSubjectStyles(rows('subject'));
     if (styles.isNotEmpty) await change(styles, []);
     if (notify) notifyListeners();
@@ -153,7 +181,7 @@ class Notebook extends ChangeNotifier {
         'id': 'profile',
         'kind': 'profile',
         'name': '',
-        'level': 'Undergraduate',
+        'explanationDepth': defaultExplanationDepth,
         'language': 'English',
       });
     }
@@ -168,13 +196,13 @@ class Notebook extends ChangeNotifier {
     }
   }
 
-  Future<void> finishProfile(String name, String level) async {
+  Future<void> finishProfile(String name, String explanationDepth) async {
     await save({
       ...profile,
       'id': 'profile',
       'kind': 'profile',
       'name': name,
-      'level': level,
+      'explanationDepth': explanationDepth,
       'onboarded': true,
     });
   }
@@ -262,7 +290,7 @@ class Notebook extends ChangeNotifier {
         'id': 'profile',
         'kind': 'profile',
         'name': auth.currentUser!.displayName ?? '',
-        'level': 'Undergraduate',
+        'explanationDepth': defaultExplanationDepth,
         'language': 'English',
       });
     }
@@ -283,7 +311,7 @@ class Notebook extends ChangeNotifier {
     String password, {
     bool register = false,
     String name = '',
-    String level = '',
+    String explanationDepth = '',
     String language = '',
   }) async {
     requireCloud();

@@ -4,7 +4,7 @@ import '../data/study_rules.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 class Notes {
   Notes(this.name, this.pages, this.fingerprint, {this.isPdf = false}) {
@@ -42,11 +42,33 @@ class Notes {
     if ((await file.length() ?? 0) > 24 * 1024 * 1024) {
       throw const FormatException('Choose a PDF smaller than 24 MB.');
     }
-    final extracted = await const MethodChannel('askagain/pdf')
-        .invokeListMethod<String>('pages', await file.readAsBytes());
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      throw const FormatException('Could not read the selected PDF.');
+    }
+
+    final document = PdfDocument(inputBytes: bytes);
+    late final List<String> extracted;
+    try {
+      final extractor = PdfTextExtractor(document);
+      extracted = List<String>.generate(
+        document.pages.count,
+        (index) => extractor.extractText(
+          startPageIndex: index,
+          endPageIndex: index,
+        ),
+        growable: false,
+      );
+    } catch (_) {
+      throw const FormatException(
+        'Could not read this PDF. Use an unlocked PDF with selectable text.',
+      );
+    } finally {
+      document.dispose();
+    }
     final pages = <int, String>{};
-    for (int i = 0; i < (extracted?.length ?? 0); i++) {
-      final text = extracted![i].trim();
+    for (int i = 0; i < extracted.length; i++) {
+      final text = extracted[i].trim();
       if (text.length >= 30 &&
           !RegExp(
             r'^(table of contents|references|bibliography)\s*[\r\n]',

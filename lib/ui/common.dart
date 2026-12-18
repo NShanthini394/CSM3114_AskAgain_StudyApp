@@ -100,10 +100,4 @@ class TitleLine extends StatelessWidget {
   );
 }
 
-const levels = [
-  'Pre-university',
-  'Undergraduate',
-  'Postgraduate',
-  'Professional',
-];
 const ratings = ['Forgot', 'Partially remembered', 'Understood', 'Mastered'];

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import '../data/notebook.dart';
 
 class ProfileSetupPage extends StatefulWidget {
   const ProfileSetupPage({super.key});
@@ -13,7 +14,7 @@ class _ProfileSetupState extends State<ProfileSetupPage> {
   late final name = TextEditingController(
     text: context.book.profile['name'] ?? '',
   );
-  late String level = context.book.profile['level'] ?? 'Undergraduate';
+  late String explanationDepth = profileExplanationDepth(context.book.profile);
   bool saving = false;
   String error = '';
   @override
@@ -40,13 +41,14 @@ class _ProfileSetupState extends State<ProfileSetupPage> {
           validator: (v) =>
               (v ?? '').trim().isEmpty ? 'Enter your display name' : null,
         ),
-        DropdownButtonFormField(
-          initialValue: level,
-          decoration: const InputDecoration(labelText: 'Education Level'),
+        DropdownButtonFormField<String>(
+          initialValue: explanationDepth,
+          decoration: const InputDecoration(labelText: 'Preferred Explanation Depth'),
           items: [
-            for (final l in levels) DropdownMenuItem(value: l, child: Text(l)),
+            for (final depth in explanationDepths)
+              DropdownMenuItem(value: depth, child: Text(depth)),
           ],
-          onChanged: (v) => level = v!,
+          onChanged: (v) => explanationDepth = v!,
         ),
         if (error.isNotEmpty)
           Text(
@@ -60,7 +62,7 @@ class _ProfileSetupState extends State<ProfileSetupPage> {
                   if (!form.currentState!.validate()) return;
                   setState(() => saving = true);
                   try {
-                    await context.book.finishProfile(name.text.trim(), level);
+                    await context.book.finishProfile(name.text.trim(), explanationDepth);
                   } catch (e) {
                     if (mounted) setState(() => error = e.toString());
                   } finally {

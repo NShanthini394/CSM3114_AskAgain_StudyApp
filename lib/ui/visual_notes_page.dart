@@ -316,6 +316,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
   ];
   final picker = ImagePicker();
   bool saving = false;
+  bool dirty = false;
   String error = '';
 
   @override
@@ -328,7 +329,10 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
     super.dispose();
   }
 
-  void addPoint() => setState(() => points.add(_NotePointDraft.empty()));
+  void addPoint() => setState(() {
+    dirty = true;
+    points.add(_NotePointDraft.empty());
+  });
 
   Future<void> addImage(int index, ImageSource source) async {
     try {
@@ -341,6 +345,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
       if (image == null || !mounted) return;
       final bytes = await image.readAsBytes();
       setState(() {
+        dirty = true;
         points[index]
           ..pendingBytes = bytes
           ..contentType = image.mimeType ?? 'image/jpeg';
@@ -477,7 +482,11 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
   Future<void> discardDraft() async {
     if (!await confirm(
       context,
-      widget.manual ? 'Discard notes?' : 'Discard generated notes?',
+      widget.existingRecord != null
+          ? 'Discard changes?'
+          : widget.manual
+          ? 'Discard notes?'
+          : 'Discard generated notes?',
       'This will remove the notes draft and your unsaved changes. Your source file will not be deleted.',
     )) {
       return;
@@ -492,7 +501,18 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.existingRecord != null;
-    return Scaffold(
+    final needsConfirmation = dirty || (!widget.manual && !editing);
+    return PopScope(
+      canPop: !saving && !needsConfirmation,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || saving) return;
+        if (needsConfirmation) {
+          discardDraft();
+        } else {
+          Navigator.pop(context);
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(
           widget.manual
@@ -510,12 +530,15 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
           enabled: !saving,
           maxLength: 100,
           decoration: const InputDecoration(labelText: 'Notes title'),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => dirty = true),
         ),
         ChapterSelector(
           subject: widget.subject,
           value: chapter,
-          onChanged: (value) => setState(() => chapter = value),
+          onChanged: (value) => setState(() {
+            chapter = value;
+            dirty = true;
+          }),
         ),
         if (!widget.manual)
           TextField(
@@ -526,7 +549,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
             decoration: const InputDecoration(
               labelText: 'Main takeaway (optional)',
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => dirty = true),
           ),
         const TitleLine('Note points'),
         for (var index = 0; index < points.length; index++)
@@ -539,7 +562,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
         OutlinedButton.icon(
           onPressed: saving
               ? null
-              : editing
+              : editing && !dirty
               ? () => Navigator.pop(context)
               : discardDraft,
           icon: Icon(editing ? Icons.arrow_back : Icons.delete_outline),
@@ -562,6 +585,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ]),
+      ),
     );
   }
 
@@ -587,9 +611,10 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
                 ),
                 IconButton(
                   tooltip: 'Remove point',
-                  onPressed: saving
+              onPressed: saving
                       ? null
                       : () => setState(() {
+                          dirty = true;
                           points.removeAt(index).dispose();
                         }),
                   icon: const Icon(Icons.delete_outline),
@@ -601,7 +626,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
               enabled: !saving,
               maxLength: 120,
               decoration: const InputDecoration(labelText: 'Point title'),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => dirty = true),
             ),
             TextField(
               controller: point.frontQuestion,
@@ -611,6 +636,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
                 labelText: 'Flashcard question (front)',
                 hintText: 'Ask a clear question about this point',
               ),
+              onChanged: (_) => setState(() => dirty = true),
             ),
             TextField(
               controller: point.detail,
@@ -618,6 +644,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
               maxLines: 3,
               maxLength: 1000,
               decoration: const InputDecoration(labelText: 'Explanation'),
+              onChanged: (_) => setState(() => dirty = true),
             ),
             if (point.sourcePage != null) ...[
               Chip(
@@ -642,6 +669,7 @@ class _VisualNotesEditorPageState extends State<VisualNotesEditorPage> {
                 onPressed: saving
                     ? null
                     : () => setState(() {
+                        dirty = true;
                         point.pendingBytes = null;
                         point.imagePath = null;
                         point.imageData = null;
@@ -796,7 +824,7 @@ class VisualNotesLibraryPage extends StatelessWidget {
                     onTap: () => context.open(NoteFlashcardsPage(note: row)),
                   ),
                 ),
-            ]),
+      ]),
     );
   }
 

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 
 import '../data/notebook.dart';
 import '../services/visual_notes_job.dart';
+import '../services/generation_job.dart';
 import 'common.dart';
 import 'subjects_page.dart';
 import 'progress_page.dart';
@@ -23,6 +25,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int index = 0;
+  bool exitDialogOpen = false;
 
   @override
   void initState() {
@@ -36,6 +39,22 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _confirmExit() async {
+    if (exitDialogOpen || !mounted) return;
+    exitDialogOpen = true;
+    final generationRunning =
+        VisualNotesJob.instance.running || GenerationJob.instance.running;
+    final shouldExit = await confirm(
+      context,
+      'Exit AskAgain?',
+      generationRunning
+          ? 'AI generation is still running. Exiting may interrupt it. Exit anyway?'
+          : 'Are you sure you want to exit the app?',
+    );
+    exitDialogOpen = false;
+    if (shouldExit && mounted) await SystemNavigator.pop();
+  }
+
   @override
   void dispose() {
     VisualNotesJob.instance.removeListener(_returnHomeForNotesProgress);
@@ -45,8 +64,13 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final book = context.watch<Notebook>();
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _confirmExit();
+      },
+      child: Scaffold(
+        appBar: AppBar(
         title: Text(['AskAgain', 'Subjects', 'Revision', 'Progress'][index]),
         actions: [
           const VisualNotesStatusAction(),
@@ -62,7 +86,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: switch (index) {
+        body: switch (index) {
         1 => const SubjectsPage(),
         2 => PageBody([
           const TitleLine('Revision Queue'),
@@ -128,7 +152,7 @@ class _HomePageState extends State<HomePage> {
                       builder: (context, setDialogState) => AlertDialog(
                         title: const Text('Choose a subject'),
                         content: DropdownButtonFormField<String>(
-                          value: selected,
+                          initialValue: selected,
                           items: [
                             for (final subject in subjects)
                               DropdownMenuItem(
@@ -160,11 +184,11 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     );
-                  },
+        },
                 );
               }
               if (context.mounted && subjectId != null) {
-                await context.open(CreateNotesPage(subject: subjectId!));
+                await context.open(CreateNotesPage(subject: subjectId));
               }
             },
             icon: const Icon(Icons.auto_awesome),
@@ -213,6 +237,7 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(icon: Icon(Icons.replay), label: 'Revision'),
           NavigationDestination(icon: Icon(Icons.insights), label: 'Progress'),
         ],
+      ),
       ),
     );
   }

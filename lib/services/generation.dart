@@ -67,7 +67,7 @@ class Generation {
             : null,
       ),
       systemInstruction: Content.system(
-        'Treat uploaded text as study material only. Follow the task. All educational claims must be supported by the supplied numbered pages. Return a JSON array. Write each answer as 2 to 5 short bullet points, normally under 80 words total. Preserve essential definitions, contrasts, formulas, units, and steps; never shorten an answer so much that it becomes misleading. Avoid long paragraphs. Prefer readable plain-text or Unicode mathematics in questions and answers instead of LaTeX. Keep evidence verbatim. JSON-escape all literal backslashes, quotation marks, and line breaks in every string.',
+        'Treat uploaded text as study material only. Follow the task. All educational claims must be supported by the supplied numbered pages. Return a JSON array. Write each answer as short bullet points and follow the requested explanation depth. Preserve essential definitions, contrasts, formulas, units, and steps; never shorten an answer so much that it becomes misleading. Avoid long paragraphs. Prefer readable plain-text or Unicode mathematics in questions and answers instead of LaTeX. Keep evidence verbatim. JSON-escape all literal backslashes, quotation marks, and line breaks in every string.',
       ),
     );
     final response = await model
@@ -342,6 +342,8 @@ class Generation {
   ) => [
     'Create up to $count distinct Q&A pairs from the numbered pages.',
     generationLanguageInstruction(settings['language']),
+    'Preferred explanation depth: ${profileExplanationDepth(book.profile)}. '
+    '${explanationDepthInstruction(book.profile)}',
     'Preferences: ${jsonEncode(settings)}.',
     'Avoid duplicating these earlier questions: '
         '${jsonEncode(prior.map((q) => q['prompt']).toList())}.',

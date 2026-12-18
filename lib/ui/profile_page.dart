@@ -36,12 +36,13 @@ class ProfilePage extends StatelessWidget {
             },
           ),
         DropdownButtonFormField(
-          initialValue: p['level'] ?? 'Undergraduate',
-          decoration: const InputDecoration(labelText: 'Education Level'),
+          initialValue: profileExplanationDepth(p),
+          decoration: const InputDecoration(labelText: 'Preferred Explanation Depth'),
           items: [
-            for (final l in levels) DropdownMenuItem(value: l, child: Text(l)),
+            for (final depth in explanationDepths)
+              DropdownMenuItem(value: depth, child: Text(depth)),
           ],
-          onChanged: (v) => b.save({...p, 'level': v}),
+          onChanged: (v) => b.save({...p, 'explanationDepth': v}),
         ),
         DropdownButtonFormField(
           initialValue: b.theme,
